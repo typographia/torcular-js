@@ -1,0 +1,21 @@
+[package]
+name = "torcular-js"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "PDF JavaScript provider boundary for Torcular (no engine linked by default)"
+
+[dependencies]
+rquickjs = { version = "0.14", optional = true }
+
+[features]
+default = []
+# Built-in QuickJS engine.  Works on native and wasm32-unknown-unknown
+# (rquickjs 0.14 ships the wasm shim); the host-delegated provider is always
+# available and needs no feature.
+qjs = ["dep:rquickjs"]
+
+[lints]
+workspace = true
