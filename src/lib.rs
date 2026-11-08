@@ -284,11 +284,42 @@ impl FieldEvent {
     }
 }
 
+/// The Acrobat field type visible to an AF helper.  `AFSimple_Calculate`
+/// contributes `/V` for text and combo boxes, the checked export value for
+/// buttons, one selection for list boxes and nothing for push buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FieldKind {
+    #[default]
+    Text,
+    ComboBox,
+    ListBox,
+    Button,
+    PushButton,
+    Signature,
+    Unknown,
+}
+
+impl FieldKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::ComboBox => "combobox",
+            Self::ListBox => "listbox",
+            Self::Button => "button",
+            Self::PushButton => "pushbutton",
+            Self::Signature => "signature",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
 /// One `getField(name)` value available to a calculate script.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldEntry {
     pub name: String,
     pub value: JsValue,
+    /// Field type, used by the AF helpers to pick the contributed value.
+    pub kind: FieldKind,
 }
 
 impl FieldEntry {
@@ -296,7 +327,13 @@ impl FieldEntry {
         Self {
             name: name.into(),
             value,
+            kind: FieldKind::Text,
         }
+    }
+
+    pub fn with_kind(mut self, kind: FieldKind) -> Self {
+        self.kind = kind;
+        self
     }
 }
 
@@ -392,27 +429,58 @@ pub fn action_program(
     for field in fields {
         program.push_str("__fields[");
         program.push_str(&JsValue::String(field.name.clone()).js_literal());
-        program.push_str("] = ");
+        program.push_str("] = { value: ");
         program.push_str(&field.value.js_literal());
-        program.push_str(";\n");
+        program.push_str(", kind: ");
+        program.push_str(&JsValue::String(field.kind.as_str().to_string()).js_literal());
+        program.push_str(" };\n");
     }
     program.push_str(
         r#"function getField(name) {
-  var value = __fields[name];
-  if (value === undefined) { return null; }
+  var entry = __fields[name];
+  if (entry === undefined) { return null; }
+  // A push button has no value and contributes nothing to calculations.
+  if (entry.kind === "pushbutton") { return null; }
+  var value = entry.value;
+  if (entry.kind === "listbox" && Array.isArray(value)) {
+    value = value.length > 0 ? value[0] : "";
+  }
   return { name: name, value: value, valueAsString: String(value) };
 }
 function AFMakeNumber(value) {
   if (value === null || value === undefined) { return null; }
   if (typeof value === "number") { return isFinite(value) ? value : null; }
-  var text = String(value).trim();
-  if (text === "") { return null; }
-  var number = Number(text);
+  if (typeof value !== "string") { return null; }
+  // Acrobat accepts a comma decimal mark and ignores trailing non-numeric
+  // text (parseFloat), unlike Number() (pdf.js scripting_api/aform.js:88-99).
+  var text = value.trim().replace(",", ".");
+  var number = parseFloat(text);
   return isFinite(number) ? number : null;
 }
 function AFMakeArrayFromList(value) {
-  if (typeof value === "string") { return value.split(","); }
+  if (typeof value === "string") {
+    var parts = value.split(/, ?/);
+    for (var index = 0; index < parts.length; index++) {
+      parts[index] = parts[index].trim();
+    }
+    return parts;
+  }
   return value;
+}
+function mergeChange(event) {
+  var value = event.value;
+  if (Array.isArray(value)) { return value; }
+  if (typeof value !== "string") { value = String(value); }
+  var prefix = event.selStart >= 0 ? value.substring(0, event.selStart) : "";
+  var postfix =
+    event.selEnd >= 0 && event.selEnd <= value.length
+      ? value.substring(event.selEnd)
+      : "";
+  return prefix + event.change + postfix;
+}
+function AFMergeChange(event) {
+  event = event || globalThis.event;
+  return event.willCommit ? String(event.value) : mergeChange(event);
 }
 function AFSimple_Calculate(operation, names) {
   names = AFMakeArrayFromList(names) || [];
@@ -588,7 +656,7 @@ mod tests {
         assert!(code.contains("name: \"Calculate\""));
         assert!(code.contains("value: null"));
         assert!(code.contains("__field"));
-        assert!(code.contains("__fields[\"a\"] = 4;"));
+        assert!(code.contains("__fields[\"a\"] = { value: 4, kind: \"text\" };"));
         assert!(code.contains("event.value;"));
     }
 
@@ -633,6 +701,35 @@ mod tests {
         let control = FieldEvent::new("x", JsValue::String("a\u{2028}b\u{1}".to_string()));
         let code = action_program(ActionKind::Format, &control, "", &[]).unwrap();
         assert!(code.contains("a\\u2028b\\u0001"));
+    }
+
+    #[test]
+    fn af_helpers_emit_field_kinds_and_coercion() {
+        let event = FieldEvent::new("total", JsValue::Null);
+        let code = action_program(
+            ActionKind::Calculate,
+            &event,
+            "AFSimple_Calculate(\"SUM\", \"a, b\");",
+            &[
+                FieldEntry::new("a", JsValue::String("1,5 units".to_string())),
+                FieldEntry::new("push", JsValue::String("ignored".to_string()))
+                    .with_kind(FieldKind::PushButton),
+                FieldEntry::new("list", JsValue::String("one".to_string()))
+                    .with_kind(FieldKind::ListBox),
+            ],
+        )
+        .unwrap();
+        assert!(code.contains("kind: \"pushbutton\""), "{code}");
+        assert!(code.contains("kind: \"listbox\""), "{code}");
+        // `AFMakeNumber` uses parseFloat + comma decimal mark, not Number().
+        assert!(code.contains("replace(\",\", \".\")"), "{code}");
+        assert!(code.contains("parseFloat(text)"), "{code}");
+        assert!(code.contains("value.split(/, ?/)"), "{code}");
+        assert!(code.contains("function AFMergeChange"), "{code}");
+        assert!(
+            code.contains("event.willCommit ? String(event.value)"),
+            "{code}"
+        );
     }
 
     #[test]

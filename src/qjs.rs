@@ -329,6 +329,77 @@ mod tests {
     }
 
     #[test]
+    fn af_simple_calculate_accepts_comma_decimals_and_trims_names() {
+        let code = action_program(
+            ActionKind::Calculate,
+            &FieldEvent::new("total", JsValue::Null),
+            "AFSimple_Calculate(\"SUM\", \" a, b \");",
+            &[
+                FieldEntry::new("a", JsValue::String("1,5 units".to_string())),
+                FieldEntry::new("b", JsValue::String("2".to_string())),
+            ],
+        )
+        .unwrap();
+        let value = QjsProvider::new()
+            .unwrap()
+            .eval(&JsRequest {
+                code: &code,
+                action: ActionKind::Calculate,
+                field_name: "total",
+            })
+            .unwrap();
+        assert_eq!(value, JsValue::Number(3.5));
+    }
+
+    #[test]
+    fn af_simple_calculate_skips_push_buttons() {
+        use crate::FieldKind;
+        let code = action_program(
+            ActionKind::Calculate,
+            &FieldEvent::new("total", JsValue::Null),
+            "AFSimple_Calculate(\"SUM\", new Array(\"push\", \"a\"));",
+            &[
+                FieldEntry::new("push", JsValue::String("40".to_string()))
+                    .with_kind(FieldKind::PushButton),
+                FieldEntry::new("a", JsValue::String("2".to_string())),
+            ],
+        )
+        .unwrap();
+        let value = QjsProvider::new()
+            .unwrap()
+            .eval(&JsRequest {
+                code: &code,
+                action: ActionKind::Calculate,
+                field_name: "total",
+            })
+            .unwrap();
+        assert_eq!(value, JsValue::Number(2.0));
+    }
+
+    #[test]
+    fn af_merge_change_merges_inserted_text() {
+        let event = FieldEvent::new("name", JsValue::String("ac".to_string()))
+            .with_change("b")
+            .with_selection(1, 1);
+        let code = action_program(
+            ActionKind::Format,
+            &event,
+            "event.value = AFMergeChange();",
+            &[],
+        )
+        .unwrap();
+        let value = QjsProvider::new()
+            .unwrap()
+            .eval(&JsRequest {
+                code: &code,
+                action: ActionKind::Format,
+                field_name: "name",
+            })
+            .unwrap();
+        assert_eq!(value, JsValue::String("abc".to_string()));
+    }
+
+    #[test]
     fn keystroke_can_reject_input() {
         let event = FieldEvent::new("amount", JsValue::String("12x".to_string()))
             .with_change("x")
