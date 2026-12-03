@@ -435,6 +435,17 @@ pub fn action_program(
         program.push_str(&JsValue::String(field.kind.as_str().to_string()).js_literal());
         program.push_str(" };\n");
     }
+    let mut names = String::from("[");
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            names.push_str(", ");
+        }
+        names.push_str(&JsValue::String(field.name.clone()).js_literal());
+    }
+    names.push(']');
+    program.push_str("var __field_names = ");
+    program.push_str(&names);
+    program.push_str(";\n");
     program.push_str(
         r#"function getField(name) {
   var entry = __fields[name];
@@ -447,6 +458,20 @@ pub fn action_program(
   }
   return { name: name, value: value, valueAsString: String(value) };
 }
+var app = {
+  viewerVersion: 21,
+  alert: function () {},
+  beep: function () {}
+};
+var doc = {
+  numFields: __field_names.length,
+  getField: getField,
+  getNthFieldName: function (index) {
+    return index >= 0 && index < __field_names.length ? __field_names[index] : null;
+  },
+  calculateNow: function () {},
+  dirty: false
+};
 function AFMakeNumber(value) {
   if (value === null || value === undefined) { return null; }
   if (typeof value === "number") { return isFinite(value) ? value : null; }
@@ -640,6 +665,27 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error, JsError::Unavailable);
+    }
+
+    #[test]
+    fn calculate_program_exposes_app_and_doc_objects() {
+        let event = FieldEvent::new("total", JsValue::Null);
+        let fields = vec![
+            FieldEntry::new("a", JsValue::Number(1.0)),
+            FieldEntry::new("b", JsValue::Null),
+        ];
+        let code = action_program(
+            ActionKind::Calculate,
+            &event,
+            "event.value = app.viewerVersion + doc.numFields + (doc.getNthFieldName(1) === \"b\" ? 1 : 0);",
+            &fields,
+        )
+        .unwrap();
+        assert!(code.contains("var app = {"));
+        assert!(code.contains("viewerVersion: 21"));
+        assert!(code.contains("numFields: __field_names.length"));
+        assert!(code.contains("var __field_names = [\"a\", \"b\"];"));
+        assert!(code.contains("getNthFieldName"));
     }
 
     #[test]
