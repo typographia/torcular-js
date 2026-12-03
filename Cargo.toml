@@ -8,6 +8,7 @@ repository.workspace = true
 description = "PDF JavaScript provider boundary for Torcular (no engine linked by default)"
 
 [dependencies]
+serde_json = "1"
 rquickjs = { version = "0.14", optional = true }
 
 [features]

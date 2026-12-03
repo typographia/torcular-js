@@ -585,7 +585,13 @@ function AFSimple_Calculate(operation, names) {
     program.push_str(script);
     program.push_str("\n}).call(__field);\n");
 
-    if kind.produces_value() {
+    if kind == ActionKind::Validate {
+        // Validate may rewrite event.value and may reject with event.rc;
+        // return both through a JSON tuple so providers stay unchanged.
+        program.push_str(
+            "JSON.stringify([event.rc !== false, event.value === undefined ? null : event.value]);\n",
+        );
+    } else if kind.produces_value() {
         program.push_str("event.value;\n");
     } else {
         program.push_str("event.rc !== false;\n");
@@ -608,6 +614,10 @@ pub fn run_action(
         field_name: &event.name,
     };
     let value = provider.eval(&request)?;
+    if kind == ActionKind::Validate {
+        let (accepted, value) = parse_validate_result(value)?;
+        return Ok(ActionResult { value, accepted });
+    }
     if kind.produces_value() {
         Ok(ActionResult {
             value: match value {
@@ -622,6 +632,25 @@ pub fn run_action(
             accepted: !matches!(value, JsValue::Bool(false)),
         })
     }
+}
+
+fn parse_validate_result(value: JsValue) -> Result<(bool, Option<JsValue>), JsError> {
+    let JsValue::String(encoded) = value else {
+        return Err(JsError::UnsupportedValue("validate result"));
+    };
+    let parsed: serde_json::Value =
+        serde_json::from_str(&encoded).map_err(|_| JsError::UnsupportedValue("validate result"))?;
+    let Some(items) = parsed.as_array() else {
+        return Err(JsError::UnsupportedValue("validate result"));
+    };
+    let accepted = items.first().and_then(|item| item.as_bool()).unwrap_or(false);
+    let value = match items.get(1) {
+        Some(serde_json::Value::String(text)) => Some(JsValue::String(text.clone())),
+        Some(serde_json::Value::Number(number)) => number.as_f64().map(JsValue::Number),
+        Some(serde_json::Value::Bool(flag)) => Some(JsValue::Bool(*flag)),
+        _ => None,
+    };
+    Ok((accepted, value))
 }
 
 /// Convenience wrappers for the four `/AA` actions.
@@ -665,6 +694,22 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error, JsError::Unavailable);
+    }
+
+    #[test]
+    fn validate_returns_both_the_rc_flag_and_the_rewritten_value() {
+        let event = FieldEvent::new("f", JsValue::String("x".to_string()));
+        let code = action_program(ActionKind::Validate, &event, "", &[]).unwrap();
+        assert!(code.contains("JSON.stringify([event.rc !== false"));
+
+        let mut provider = fake_provider("JSON.stringify", JsValue::String("[true,\"X\"]".to_string()));
+        let result = run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
+        assert!(result.accepted);
+        assert_eq!(result.value_string().as_deref(), Some("X"));
+
+        let mut provider = fake_provider("JSON.stringify", JsValue::String("[false,null]".to_string()));
+        let result = run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
+        assert!(!result.accepted);
     }
 
     #[test]
