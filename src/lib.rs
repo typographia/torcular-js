@@ -245,6 +245,8 @@ pub struct FieldEvent {
     pub will_commit: bool,
     /// Name of the field that triggered a calculate (defaults to `name`).
     pub target_name: String,
+    /// Zero-based page carrying the field, when known.
+    pub page: Option<u32>,
 }
 
 impl FieldEvent {
@@ -259,7 +261,13 @@ impl FieldEvent {
             sel_start: -1,
             sel_end: -1,
             will_commit: false,
+            page: None,
         }
+    }
+
+    pub fn with_page(mut self, page: Option<u32>) -> Self {
+        self.page = page;
+        self
     }
 
     pub fn with_change(mut self, change: impl Into<String>) -> Self {
@@ -320,6 +328,8 @@ pub struct FieldEntry {
     pub value: JsValue,
     /// Field type, used by the AF helpers to pick the contributed value.
     pub kind: FieldKind,
+    /// Zero-based page carrying the field, when known.
+    pub page: Option<u32>,
 }
 
 impl FieldEntry {
@@ -328,7 +338,13 @@ impl FieldEntry {
             name: name.into(),
             value,
             kind: FieldKind::Text,
+            page: None,
         }
+    }
+
+    pub fn with_page(mut self, page: Option<u32>) -> Self {
+        self.page = page;
+        self
     }
 
     pub fn with_kind(mut self, kind: FieldKind) -> Self {
@@ -433,6 +449,11 @@ pub fn action_program(
         program.push_str(&field.value.js_literal());
         program.push_str(", kind: ");
         program.push_str(&JsValue::String(field.kind.as_str().to_string()).js_literal());
+        program.push_str(", page: ");
+        match field.page {
+            Some(page) => program.push_str(&page.to_string()),
+            None => program.push_str("null"),
+        }
         program.push_str(" };\n");
     }
     let mut names = String::from("[");
@@ -577,9 +598,14 @@ function AFSimple_Calculate(operation, names) {
     program.push_str(&event.value.js_literal());
     program.push_str(",\n  valueAsString: String(");
     program.push_str(&event.value.js_literal());
-    program.push_str("),\n};\n");
+    program.push_str("),\n  page: ");
+    program.push_str(&event.page.unwrap_or(0).to_string());
+    program.push_str(",\n};\n");
     program.push_str("event.target = __field;\n");
     program.push_str("event.source = __field;\n");
+    program.push_str("var page = { pageNum: ");
+    program.push_str(&event.page.unwrap_or(0).to_string());
+    program.push_str(" };\n");
 
     program.push_str("(function () {\n");
     program.push_str(script);
@@ -697,6 +723,16 @@ mod tests {
     }
 
     #[test]
+    fn field_scripts_see_the_page_number() {
+        let event = FieldEvent::new("f", JsValue::Null).with_page(Some(2));
+        let fields = vec![FieldEntry::new("g", JsValue::Null).with_page(Some(3))];
+        let code = action_program(ActionKind::Calculate, &event, "", &fields).unwrap();
+        assert!(code.contains("var page = { pageNum: 2 };"));
+        assert!(code.contains("page: 2,"));
+        assert!(code.contains("page: 3 }"));
+    }
+
+    #[test]
     fn validate_returns_both_the_rc_flag_and_the_rewritten_value() {
         let event = FieldEvent::new("f", JsValue::String("x".to_string()));
         let code = action_program(ActionKind::Validate, &event, "", &[]).unwrap();
@@ -747,7 +783,7 @@ mod tests {
         assert!(code.contains("name: \"Calculate\""));
         assert!(code.contains("value: null"));
         assert!(code.contains("__field"));
-        assert!(code.contains("__fields[\"a\"] = { value: 4, kind: \"text\" };"));
+        assert!(code.contains("__fields[\"a\"] = { value: 4, kind: \"text\", page: null };"));
         assert!(code.contains("event.value;"));
     }
 
