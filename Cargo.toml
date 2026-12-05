@@ -1,11 +1,11 @@
 [package]
 name = "torcular-js"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-rust-version.workspace = true
-repository.workspace = true
 description = "PDF JavaScript provider boundary for Torcular (no engine linked by default)"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/typographia/torcular-js"
+rust-version = "1.88"
 
 [dependencies]
 serde_json = "1"
@@ -18,5 +18,8 @@ default = []
 # available and needs no feature.
 qjs = ["dep:rquickjs"]
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
