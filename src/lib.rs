@@ -669,7 +669,10 @@ fn parse_validate_result(value: JsValue) -> Result<(bool, Option<JsValue>), JsEr
     let Some(items) = parsed.as_array() else {
         return Err(JsError::UnsupportedValue("validate result"));
     };
-    let accepted = items.first().and_then(|item| item.as_bool()).unwrap_or(false);
+    let accepted = items
+        .first()
+        .and_then(|item| item.as_bool())
+        .unwrap_or(false);
     let value = match items.get(1) {
         Some(serde_json::Value::String(text)) => Some(JsValue::String(text.clone())),
         Some(serde_json::Value::Number(number)) => number.as_f64().map(JsValue::Number),
@@ -738,12 +741,18 @@ mod tests {
         let code = action_program(ActionKind::Validate, &event, "", &[]).unwrap();
         assert!(code.contains("JSON.stringify([event.rc !== false"));
 
-        let mut provider = fake_provider("JSON.stringify", JsValue::String("[true,\"X\"]".to_string()));
+        let mut provider = fake_provider(
+            "JSON.stringify",
+            JsValue::String("[true,\"X\"]".to_string()),
+        );
         let result = run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
         assert!(result.accepted);
         assert_eq!(result.value_string().as_deref(), Some("X"));
 
-        let mut provider = fake_provider("JSON.stringify", JsValue::String("[false,null]".to_string()));
+        let mut provider = fake_provider(
+            "JSON.stringify",
+            JsValue::String("[false,null]".to_string()),
+        );
         let result = run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
         assert!(!result.accepted);
     }
