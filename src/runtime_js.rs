@@ -2303,6 +2303,36 @@ var doc = {
           edit.contents = source.contents;
           changed = true;
         }
+        if (props.author !== undefined) {
+          source.author = props.author === null ? "" : String(props.author);
+          edit.author = source.author;
+          changed = true;
+        }
+        if (props.name !== undefined) {
+          source.name = props.name === null ? "" : String(props.name);
+          edit.name = source.name;
+          changed = true;
+        }
+        if (props.borderWidth !== undefined) {
+          var nextWidth = Number(props.borderWidth);
+          if (isFinite(nextWidth)) {
+            nextWidth = Math.max(0, Math.min(100, nextWidth));
+            source.borderWidth = nextWidth;
+            edit.border_width = nextWidth;
+            changed = true;
+          }
+        }
+        if (props.borderStyle !== undefined) {
+          var nextStyle = String(props.borderStyle === null ? "" : props.borderStyle).toLowerCase();
+          var styles = { s: "solid", d: "dashed", b: "beveled", i: "inset", u: "underline" };
+          if (styles[nextStyle] !== undefined) { nextStyle = styles[nextStyle]; }
+          if (nextStyle === "solid" || nextStyle === "dashed" || nextStyle === "beveled" ||
+              nextStyle === "inset" || nextStyle === "underline") {
+            source.borderStyle = nextStyle;
+            edit.border_style = nextStyle;
+            changed = true;
+          }
+        }
         if (props.color !== undefined || props.strokeColor !== undefined) {
           var nextColor = __annotationColor(props.color !== undefined ? props.color : props.strokeColor);
           if (nextColor !== null) {
@@ -2312,17 +2342,38 @@ var doc = {
             changed = true;
           }
         }
+        var flagBits = source.flags >>> 0;
+        var flagChanged = false;
         if (props.flags !== undefined) {
           var nextFlags = Number(props.flags);
           if (isFinite(nextFlags)) {
-            source.flags = nextFlags >>> 0;
-            source.hidden = !!(source.flags & 2);
-            source.print = !!(source.flags & 4);
-            source.noView = !!(source.flags & 32);
-            source.readOnly = !!(source.flags & 64);
-            edit.flags = source.flags;
-            changed = true;
+            flagBits = nextFlags >>> 0;
+            flagChanged = true;
           }
+        }
+        var applyFlag = function (name, bit) {
+          if (props[name] === undefined) { return; }
+          if (props[name]) { flagBits = (flagBits | (1 << bit)) >>> 0; }
+          else { flagBits = (flagBits & ~(1 << bit)) >>> 0; }
+          flagChanged = true;
+        };
+        applyFlag("hidden", 1);
+        applyFlag("print", 2);
+        applyFlag("noZoom", 3);
+        applyFlag("noRotate", 4);
+        applyFlag("noView", 5);
+        applyFlag("readOnly", 6);
+        applyFlag("locked", 7);
+        applyFlag("toggleNoView", 8);
+        applyFlag("lockedContents", 9);
+        if (flagChanged) {
+          source.flags = flagBits;
+          source.hidden = !!(source.flags & 2);
+          source.print = !!(source.flags & 4);
+          source.noView = !!(source.flags & 32);
+          source.readOnly = !!(source.flags & 64);
+          edit.flags = source.flags;
+          changed = true;
         }
         if (props.rect !== undefined) {
           var nextRect = __annotationRect(props.rect);

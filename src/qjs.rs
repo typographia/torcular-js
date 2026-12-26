@@ -2043,13 +2043,15 @@ var page0 = doc.getAnnots({ nPage: 0 });
 var page1 = doc.getAnnots(1);
 var first = all[0];
 first.setProps({ contents: "Edited", color: [0, 0.5, 1], flags: 2 });
+first.setProps({ print: true, noView: true, author: "Bob", name: "n2", borderWidth: 2.5, borderStyle: "s" });
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
   first.color.join(","), first.borderStyle, first.borderWidth,
   first.borderRadii.join(":"), first.quadPoints.length,
   page0.length, page1.length, page1[0].uri, page1[0].hidden,
-  first.getProps().contents, first.id.join(":")
+  first.getProps().contents, first.id.join(":"), first.author, first.name,
+  first.borderWidth, first.borderStyle
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2062,7 +2064,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Ann|true|false|false|true|0,0.5,1|dashed|1.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
@@ -2070,6 +2072,12 @@ event.value = [
         assert_eq!(edit.contents.as_deref(), Some("Edited"));
         assert_eq!(edit.color, Some([0.0, 0.5, 1.0]));
         assert_eq!(edit.flags, Some(2));
+        let flag_edit = result.annotation_edits.last().expect("flag annotation edit");
+        assert_eq!(flag_edit.flags, Some(2 | 4 | 32));
+        assert_eq!(flag_edit.author.as_deref(), Some("Bob"));
+        assert_eq!(flag_edit.name.as_deref(), Some("n2"));
+        assert_eq!(flag_edit.border_width, Some(2.5));
+        assert_eq!(flag_edit.border_style.as_deref(), Some("solid"));
     }
 
     #[test]

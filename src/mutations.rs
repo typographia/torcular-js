@@ -178,6 +178,14 @@ pub struct AnnotationEdit {
     pub color: Option<[f64; 3]>,
     /// New annotation `/F` flags.
     pub flags: Option<u32>,
+    /// New `/T` author.
+    pub author: Option<String>,
+    /// New `/NM` name.
+    pub name: Option<String>,
+    /// New `/BS /W` border width.
+    pub border_width: Option<f32>,
+    /// New `/BS /S` border style.
+    pub border_style: Option<String>,
 }
 
 /// Parameters for a field created through `doc.addField`.
@@ -849,7 +857,31 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         .get("flags")
         .and_then(json_u64)
         .and_then(|flags| u32::try_from(flags).ok());
-    if rect.is_none() && contents.is_none() && color.is_none() && flags.is_none() {
+    let author = object
+        .get("author")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let name = object
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let border_width = object
+        .get("border_width")
+        .and_then(json_f64)
+        .map(|width| width.clamp(0.0, 100.0) as f32);
+    let border_style = object
+        .get("border_style")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    if rect.is_none()
+        && contents.is_none()
+        && color.is_none()
+        && flags.is_none()
+        && author.is_none()
+        && name.is_none()
+        && border_width.is_none()
+        && border_style.is_none()
+    {
         return None;
     }
     Some(AnnotationEdit {
@@ -859,6 +891,10 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         contents,
         color,
         flags,
+        author,
+        name,
+        border_width,
+        border_style,
     })
 }
 
