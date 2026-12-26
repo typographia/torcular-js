@@ -535,6 +535,10 @@ pub struct FieldWidget {
     pub fill_color: Option<[f32; 3]>,
     /// Border colour from `/MK /BC`.
     pub border_color: Option<[f32; 3]>,
+    /// Widget `/BS /W` border width in points.
+    pub border_width: Option<f32>,
+    /// Widget `/BS /S` border style.
+    pub border_style: Option<String>,
 }
 
 impl FieldWidget {
@@ -579,6 +583,16 @@ impl FieldWidget {
 
     pub fn with_border_color(mut self, color: [f32; 3]) -> Self {
         self.border_color = Some(color);
+        self
+    }
+
+    pub fn with_border_width(mut self, width: f32) -> Self {
+        self.border_width = Some(width);
+        self
+    }
+
+    pub fn with_border_style(mut self, style: impl Into<String>) -> Self {
+        self.border_style = Some(style.into());
         self
     }
 }
@@ -1247,6 +1261,36 @@ fn action_program_inner(
             push_widget_color_array(&mut program, &name, "widget_colors", &text_colors);
             push_widget_color_array(&mut program, &name, "widget_backgrounds", &fill_colors);
             push_widget_color_array(&mut program, &name, "widget_borders", &border_colors);
+            if field.widgets.iter().any(|widget| widget.border_width.is_some()) {
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].widget_line_widths = [");
+                for (index, widget) in field.widgets.iter().enumerate() {
+                    if index > 0 {
+                        program.push_str(", ");
+                    }
+                    match widget.border_width {
+                        Some(width) => program.push_str(&JsValue::Number(f64::from(width)).js_literal()),
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+            }
+            if field.widgets.iter().any(|widget| widget.border_style.is_some()) {
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].widget_border_styles = [");
+                for (index, widget) in field.widgets.iter().enumerate() {
+                    if index > 0 {
+                        program.push_str(", ");
+                    }
+                    match &widget.border_style {
+                        Some(style) => program.push_str(&JsValue::String(style.clone()).js_literal()),
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+            }
         }
     }
 

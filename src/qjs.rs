@@ -1052,15 +1052,20 @@ event.value = initial;
                 .with_page(Some(0))
                 .with_text_color([0.25, 0.5, 0.75])
                 .with_fill_color([0.125, 0.25, 0.5])
-                .with_border_color([0.0, 0.25, 1.0])])];
+                .with_border_color([0.0, 0.25, 1.0])
+                .with_border_width(2.5)
+                .with_border_style("dashed")])];
         let script = r#"
 var widget = getField("note").getWidget(0);
 var initial = [widget.color.join(":"), widget.textColor.join(":"),
   widget.fillColor.join(":"), widget.backgroundColor.join(":"),
-  widget.borderColor.join(":"), widget.strokeColor.join(":")].join(",");
+  widget.borderColor.join(":"), widget.strokeColor.join(":"),
+  widget.lineWidth, widget.borderStyle].join(",");
 widget.color = [0.5, 0.25, 0.75];
 widget.fillColor = [0.25, 0.5, 0.75];
 widget.borderColor = [0.75, 0.5, 0.25];
+widget.lineWidth = 3.5;
+widget.borderStyle = "B";
 event.value = initial;
 "#;
         let result = crate::run_action(
@@ -1073,12 +1078,14 @@ event.value = initial;
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("0.25:0.5:0.75,0.25:0.5:0.75,0.125:0.25:0.5,0.125:0.25:0.5,0:0.25:1,0:0.25:1")
+            Some("0.25:0.5:0.75,0.25:0.5:0.75,0.125:0.25:0.5,0.125:0.25:0.5,0:0.25:1,0:0.25:1,2.5,dashed")
         );
         let widget = &result.mutations[0].widgets[0];
         assert_eq!(widget.color, Some(vec![0.5, 0.25, 0.75]));
         assert_eq!(widget.background, Some(vec![0.25, 0.5, 0.75]));
         assert_eq!(widget.border_color, Some(vec![0.75, 0.5, 0.25]));
+        assert_eq!(widget.line_width, Some(3.5));
+        assert_eq!(widget.border_style.as_deref(), Some("beveled"));
     }
 
     #[test]

@@ -88,6 +88,10 @@ pub struct WidgetMutation {
     pub rotation: Option<i64>,
     /// Annotation `/F` flags for this widget control.
     pub annotation_flags: Option<u32>,
+    /// Widget `/BS /W` border width in points.
+    pub line_width: Option<f32>,
+    /// Widget `/BS /S` border style.
+    pub border_style: Option<String>,
     /// Embedded icon artwork overriding the widget face.
     pub icon_artwork: Option<IconArtwork>,
 }
@@ -137,6 +141,12 @@ impl WidgetMutation {
         }
         if other.annotation_flags.is_some() {
             self.annotation_flags = other.annotation_flags;
+        }
+        if other.line_width.is_some() {
+            self.line_width = other.line_width;
+        }
+        if other.border_style.is_some() {
+            self.border_style = other.border_style.clone();
         }
         if other.icon_artwork.is_some() {
             self.icon_artwork = other.icon_artwork.clone();
@@ -676,6 +686,14 @@ fn parse_widget(value: &serde_json::Value) -> Option<WidgetMutation> {
         .or_else(|| object.get("annotationFlags"))
         .and_then(json_u64)
         .and_then(|flags| u32::try_from(flags).ok());
+    widget.line_width = object
+        .get("line_width")
+        .and_then(json_f64)
+        .map(|width| width.clamp(0.0, 100.0) as f32);
+    widget.border_style = object
+        .get("border_style")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
     let default_face = widget
         .icon_artwork
         .as_ref()

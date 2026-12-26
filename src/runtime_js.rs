@@ -1404,8 +1404,44 @@ function __fieldObject(name) {
     __defineWidgetDelegate("isCombo");
     __defineWidgetDelegate("isListBox");
     __defineWidgetDelegate("isSignature");
-    __defineWidgetDelegate("lineWidth");
-    __defineWidgetDelegate("borderStyle");
+    Object.defineProperty(widget, "lineWidth", {
+      enumerable: true,
+      get: function () {
+        if (entry.widget_line_widths && entry.widget_line_widths[index] !== undefined &&
+            entry.widget_line_widths[index] !== null) {
+          return Number(entry.widget_line_widths[index]);
+        }
+        return object.lineWidth;
+      },
+      set: function (value) {
+        var width = Number(value);
+        if (!isFinite(width)) { return; }
+        width = Math.max(0, Math.min(100, width));
+        if (!entry.widget_line_widths) { entry.widget_line_widths = []; }
+        entry.widget_line_widths[index] = width;
+        __markWidget(name, index, "line_width", width);
+      }
+    });
+    Object.defineProperty(widget, "borderStyle", {
+      enumerable: true,
+      get: function () {
+        if (entry.widget_border_styles && entry.widget_border_styles[index] !== undefined &&
+            entry.widget_border_styles[index] !== null) {
+          return String(entry.widget_border_styles[index]);
+        }
+        return object.borderStyle;
+      },
+      set: function (value) {
+        var style = String(value === null || value === undefined ? "" : value).toLowerCase();
+        var names = { s: "solid", d: "dashed", b: "beveled", i: "inset", u: "underline" };
+        if (names[style] !== undefined) { style = names[style]; }
+        if (style !== "solid" && style !== "dashed" && style !== "beveled" &&
+            style !== "inset" && style !== "underline") { return; }
+        if (!entry.widget_border_styles) { entry.widget_border_styles = []; }
+        entry.widget_border_styles[index] = style;
+        __markWidget(name, index, "border_style", style);
+      }
+    });
     Object.defineProperty(widget, "exportValue", {
       enumerable: true,
       get: function () {
