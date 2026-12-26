@@ -214,6 +214,9 @@ pub struct DocumentMeta {
     pub url: String,
     pub path: String,
     pub dirty: bool,
+    /// Effective display label per page (from `/PageLabels` or the default
+    /// one-based numeric labels).
+    pub page_labels: Vec<String>,
 }
 
 /// Which `/AA` entry (or XFA script) is being run.
@@ -1125,6 +1128,8 @@ fn action_program_inner(
     program.push_str(&JsValue::String(event.document.url.clone()).js_literal());
     program.push_str(", path: ");
     program.push_str(&JsValue::String(event.document.path.clone()).js_literal());
+    program.push_str(", page_labels: ");
+    program.push_str(&js_string_array(&event.document.page_labels));
     program.push_str(" };\nvar __initial_dirty = ");
     program.push_str(if event.document.dirty {
         "true"
@@ -1972,6 +1977,7 @@ mod tests {
             url: "https://example.test/doc.pdf".to_string(),
             path: "/doc".to_string(),
             dirty: true,
+            page_labels: vec!["i".to_string(), "1".to_string()],
         };
         let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))

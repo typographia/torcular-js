@@ -1604,6 +1604,17 @@ var doc = {
   },
   getPageNum: function () { return __current_page + 1; },
   getPageCount: function () { return __num_pages; },
+  getPageLabel: function (nPage) {
+    if (nPage && typeof nPage === "object") {
+      nPage = nPage.nPage !== undefined ? nPage.nPage : nPage.pageNum;
+    }
+    var index = Math.floor(Number(nPage));
+    if (!isFinite(index) || index < 0) { return null; }
+    var labels = __doc_meta.page_labels;
+    if (labels && index < labels.length) { return String(labels[index]); }
+    if (index < __num_pages) { return String(index + 1); }
+    return null;
+  },
   syncAnnotScan: function () {},
   getPageNumWords: function (nPage) {
     return __pageWordsFor(nPage, "doc.getPageNumWords").length;

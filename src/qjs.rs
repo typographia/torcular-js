@@ -1014,6 +1014,7 @@ event.value = "ok";
             url: "https://example.test/doc.pdf".to_string(),
             path: "/doc".to_string(),
             dirty: false,
+            page_labels: vec!["intro".to_string(), "2".to_string()],
         };
         let event = FieldEvent::new("a", JsValue::String("x".to_string()))
             .with_document(meta)
@@ -1025,7 +1026,8 @@ event.value = "ok";
         let script = r#"
 var info = [doc.title, doc.author, doc.subject, doc.keywords, doc.creator,
   doc.producer, doc.creationDate, doc.modDate, doc.documentFileName, doc.filesize,
-  doc.URL, doc.path, doc.info.title, doc.info.authors.join(","), doc.dirty].join("|");
+  doc.URL, doc.path, doc.info.title, doc.info.authors.join(","), doc.dirty,
+  doc.getPageLabel(0), doc.getPageLabel({ nPage: 1 }), doc.getPageLabel(9)].join("|");
 app.launchURL("https://example.test/go", true);
 app.execMenuItem("SaveAs");
 app.beep(1);
@@ -1052,7 +1054,7 @@ event.value = info + "||" + helpers + "||" + doc.dirty + ":" + timer;
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("Doc Title|Alice|Subject|one, two|Writer|Producer|D:20260101000000Z|D:20260102000000Z|doc.pdf|2048|https://example.test/doc.pdf|/doc|Doc Title|Alice|false||86400000,604800000,Hi,ab,<p>x</p>,RGB,1,0,0,function||true:1")
+            Some("Doc Title|Alice|Subject|one, two|Writer|Producer|D:20260101000000Z|D:20260102000000Z|doc.pdf|2048|https://example.test/doc.pdf|/doc|Doc Title|Alice|false|intro|2|||86400000,604800000,Hi,ab,<p>x</p>,RGB,1,0,0,function||true:1")
         );
         assert!(result.calculate_now);
         assert_eq!(result.update_string("a").as_deref(), Some("changed"));
