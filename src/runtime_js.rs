@@ -1209,7 +1209,7 @@ function __fieldObject(name) {
     __markFace(name, "icons", face, __iconNameFromValue(icon));
   };
   object.buttonImportIcon = function (cPath, nPave) {
-    __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, nPave === undefined ? null : nPave);
+    __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, "unsupported");
   };
   object.signatureGetModifications = function () {};
   object.signatureGetSeedValue = function () {};

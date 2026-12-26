@@ -950,6 +950,54 @@ event.value = [initialExports, checked, unchecked, bogus, radioState, toggled, p
     }
 
     #[test]
+    fn button_import_icon_records_an_unsupported_effect() {
+        use crate::{FieldEntry, FieldKind};
+        let event = FieldEvent::new("button", JsValue::String("Off".to_string()));
+        let fields = [
+            FieldEntry::new("button", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button),
+        ];
+        let script = r#"
+var button = getField("button");
+button.buttonImportIcon("/icons/logo.png", 1);
+button.buttonImportIcon();
+event.value = "ok";
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("ok"));
+        assert!(result.mutations.is_empty());
+        let effects: Vec<(&str, Option<&str>, Option<&str>)> = result
+            .effects
+            .iter()
+            .map(|effect| {
+                (
+                    effect.kind.as_str(),
+                    effect.target.as_deref(),
+                    effect.detail.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            effects,
+            vec![
+                (
+                    "buttonImportIcon",
+                    Some("/icons/logo.png"),
+                    Some("unsupported")
+                ),
+                ("buttonImportIcon", None, Some("unsupported")),
+            ]
+        );
+    }
+
+    #[test]
     fn document_metadata_effects_helpers_and_dirty_state() {
         use crate::DocumentMeta;
         let meta = DocumentMeta {
