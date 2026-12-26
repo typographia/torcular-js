@@ -922,6 +922,13 @@ pub struct PageBoxEdit {
     pub rect: [f64; 4],
 }
 
+/// One structural page edit requested by `doc.deletePages`/`doc.movePage`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PageEdit {
+    Delete { start: u32, end: u32 },
+    Move { page: u32, new_index: u32 },
+}
+
 /// Result of running one field action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
@@ -947,6 +954,8 @@ pub struct ActionResult {
     pub info_edits: Vec<(String, String)>,
     /// Page box edits requested through `doc.setPageBoxes`.
     pub page_box_edits: Vec<PageBoxEdit>,
+    /// Structural page edits requested through `doc.deletePages`/`movePage`.
+    pub page_edits: Vec<PageEdit>,
 }
 
 impl ActionResult {
@@ -1782,6 +1791,32 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let page_edits = object
+        .get("page_edits")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let entry = item.as_object()?;
+                    match entry.get("op")?.as_str()? {
+                        "delete" => Some(PageEdit::Delete {
+                            start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
+                            end: entry.get("end").and_then(serde_json::Value::as_u64)? as u32,
+                        }),
+                        "move" => Some(PageEdit::Move {
+                            page: entry.get("page").and_then(serde_json::Value::as_u64)? as u32,
+                            new_index: entry
+                                .get("new_index")
+                                .and_then(serde_json::Value::as_u64)?
+                                as u32,
+                        }),
+                        _ => None,
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -1794,6 +1829,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_mutations,
             info_edits,
             page_box_edits,
+            page_edits,
         });
     }
     if kind.produces_value() {
@@ -1808,6 +1844,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_mutations,
             info_edits,
             page_box_edits,
+            page_edits,
         });
     }
     if kind.is_document_or_page() {
@@ -1822,6 +1859,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_mutations,
             info_edits,
             page_box_edits,
+            page_edits,
         });
     }
     Ok(ActionResult {
@@ -1835,6 +1873,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         ocg_mutations,
         info_edits,
         page_box_edits,
+        page_edits,
     })
 }
 
@@ -1857,6 +1896,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
+            page_edits: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -1874,6 +1914,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
+            page_edits: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -1887,6 +1928,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
+            page_edits: Vec::new(),
         })
     }
 }

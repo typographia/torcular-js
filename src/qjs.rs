@@ -1149,6 +1149,43 @@ event.value = [xfdf, fdf].join("\n---\n");
     }
 
     #[test]
+    fn doc_delete_and_move_page_record_structural_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(4);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var deleted = doc.deletePages(1, 2);
+var moved = doc.movePage(3, 0);
+var same = doc.movePage(0, 0);
+var badDelete = doc.deletePages(2, 1);
+var outOfRange = doc.deletePages(0, 4);
+var badMove = doc.movePage(4, 0);
+event.value = [deleted, moved, same, badDelete, outOfRange, badMove].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,true,false,false,false")
+        );
+        assert_eq!(
+            result.page_edits,
+            vec![
+                crate::PageEdit::Delete { start: 1, end: 2 },
+                crate::PageEdit::Move {
+                    page: 3,
+                    new_index: 0
+                }
+            ]
+        );
+    }
+
+    #[test]
     fn doc_set_page_boxes_normalizes_and_records_edits() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
@@ -1657,7 +1694,7 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["extractPages", "deletePages", "insertPages"].forEach(function (name) {
+["extractPages", "insertPages", "newPage"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {

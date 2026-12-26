@@ -10,6 +10,7 @@ var __field_cache = Object.create(null);
 var __effects = [];
 var __info_edits = Object.create(null);
 var __page_box_edits = [];
+var __page_edits = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
 var __calculate_now = false;
@@ -1900,6 +1901,28 @@ var doc = {
     if (!boxes || index >= boxes.length) { return null; }
     return boxes[index].slice();
   },
+  deletePages: function (nStart, nEnd) {
+    var start = Math.floor(Number(nStart));
+    var end = Math.floor(Number(nEnd));
+    if (!isFinite(start) || !isFinite(end) || start < 0 || end < start ||
+        start >= __num_pages || end >= __num_pages) {
+      return false;
+    }
+    __page_edits.push({ op: "delete", start: start, end: end });
+    return true;
+  },
+  movePage: function (nPage, nNew) {
+    var page = Math.floor(Number(nPage));
+    var target = Math.floor(Number(nNew));
+    if (!isFinite(page) || !isFinite(target) || page < 0 || target < 0 ||
+        page >= __num_pages || target >= __num_pages) {
+      return false;
+    }
+    if (page !== target) {
+      __page_edits.push({ op: "move", page: page, new_index: target });
+    }
+    return true;
+  },
   setPageBoxes: function (cBox, nStart, nEnd, aBox) {
     var name = String(cBox === undefined || cBox === null ? "Crop" : cBox).toLowerCase();
     var key = null;
@@ -2211,7 +2234,7 @@ Object.defineProperty(app, "calculate", {
   set: function (value) { doc.calculate = value; }
 });
 var __doc_unsupported = [
-  "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages"
+  "extractPages", "insertPages", "newPage", "replacePages"
 ];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
@@ -3000,7 +3023,8 @@ function __torcular_envelope() {
     mutations: mutations,
     ocg_mutations: __ocg_mutations,
     info_edits: __info_edits,
-    page_box_edits: __page_box_edits
+    page_box_edits: __page_box_edits,
+    page_edits: __page_edits
   });
 }
 "##;
