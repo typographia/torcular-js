@@ -1901,6 +1901,21 @@ var doc = {
     if (!boxes || index >= boxes.length) { return null; }
     return boxes[index].slice();
   },
+  extractPages: function (nStart, nEnd, cPath) {
+    __recordEffect("extractPages", cPath === undefined ? null : cPath,
+      [nStart, nEnd].join(":"));
+    return false;
+  },
+  insertPages: function (nPage, cPath, nStart, nEnd, bBookmarks) {
+    __recordEffect("insertPages", cPath === undefined ? null : cPath,
+      [nPage, nStart, nEnd, !!bBookmarks].join(":"));
+    return false;
+  },
+  replacePages: function (nPage, cSourcePage, nCount, bBookmarks) {
+    __recordEffect("replacePages", cSourcePage === undefined ? null : String(cSourcePage),
+      [nPage, nCount, !!bBookmarks].join(":"));
+    return false;
+  },
   newPage: function (nPage, nWidth, nHeight) {
     var position = nPage === undefined || nPage === null ? -1 : Math.floor(Number(nPage));
     if (!isFinite(position) || position < -1 || position > __num_pages) { return -1; }
@@ -2242,9 +2257,7 @@ Object.defineProperty(app, "calculate", {
   get: function () { return doc.calculate; },
   set: function (value) { doc.calculate = value; }
 });
-var __doc_unsupported = [
-  "extractPages", "insertPages", "replacePages"
-];
+var __doc_unsupported = [];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
 }

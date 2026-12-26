@@ -1328,6 +1328,9 @@ var exported = doc.exportAsText("/tmp/out.txt");
 doc.addWatermarkFromFile({ cDIPath: "/tmp/watermark.pdf" });
 doc.addWatermarkFromText({ cText: "Draft" });
 doc.importIcon({}, "/tmp/icon.png");
+doc.extractPages(0, 1, "/tmp/extract.pdf");
+doc.insertPages(0, "/tmp/insert.pdf", 0, 1, false);
+doc.replacePages(0, "/tmp/replace.pdf", 1, false);
 doc.importDataObject("data", "/tmp/data.bin");
 doc.getIcon({ cName: "icon1" });
 doc.getSound({ cName: "sound1" });
@@ -1371,6 +1374,9 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("addWatermarkFromFile", Some("/tmp/watermark.pdf")),
                 ("addWatermarkFromText", Some("Draft")),
                 ("importIcon", Some("/tmp/icon.png")),
+                ("extractPages", Some("/tmp/extract.pdf")),
+                ("insertPages", Some("/tmp/insert.pdf")),
+                ("replacePages", Some("/tmp/replace.pdf")),
                 ("importDataObject", Some("/tmp/data.bin")),
                 ("getIcon", Some("icon1")),
                 ("getSound", Some("sound1")),
@@ -1726,9 +1732,7 @@ var unsupported = [];
 ["extractPages", "insertPages", "replacePages"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
-var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {
-  return message.indexOf("not supported") !== -1;
-});
+var unsupportedOk = unsupported.length === 0;
 var appChecks = [app.plugins.length, app.numPlugins, app.getNthPlugInName(0) === null,
   app.viewerVariation, app.activeDocs.length === 1, app.activeDocs[0] === doc,
   display.hidden, display.noPrint, display.noView, font.Helv].join(",");
