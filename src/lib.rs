@@ -610,6 +610,12 @@ pub struct FieldEntry {
     pub line_width: Option<f32>,
     /// Canonical `/BS /S` border style.
     pub border_style: Option<String>,
+    /// Text colour from `/DA`, normalized to RGB.
+    pub text_color: Option<[f32; 3]>,
+    /// Background fill colour from `/MK /BG`.
+    pub fill_color: Option<[f32; 3]>,
+    /// Border colour from `/MK /BC`.
+    pub border_color: Option<[f32; 3]>,
     /// `/Ff` ReadOnly bit.
     pub read_only: bool,
     /// `/Ff` Required bit.
@@ -652,6 +658,9 @@ impl FieldEntry {
             submit_name: None,
             line_width: None,
             border_style: None,
+            text_color: None,
+            fill_color: None,
+            border_color: None,
             read_only: false,
             required: false,
             default_value: None,
@@ -738,6 +747,21 @@ impl FieldEntry {
 
     pub fn with_border_style(mut self, style: impl Into<String>) -> Self {
         self.border_style = Some(style.into());
+        self
+    }
+
+    pub fn with_text_color(mut self, color: [f32; 3]) -> Self {
+        self.text_color = Some(color);
+        self
+    }
+
+    pub fn with_fill_color(mut self, color: [f32; 3]) -> Self {
+        self.fill_color = Some(color);
+        self
+    }
+
+    pub fn with_border_color(mut self, color: [f32; 3]) -> Self {
+        self.border_color = Some(color);
         self
     }
 
@@ -913,6 +937,19 @@ fn field_kind_for_type(field_type: &str) -> FieldKind {
     }
 }
 
+fn push_js_color(program: &mut String, key: &str, color: [f32; 3]) {
+    program.push_str(", ");
+    program.push_str(key);
+    program.push_str(": [");
+    for (index, component) in color.iter().enumerate() {
+        if index > 0 {
+            program.push_str(", ");
+        }
+        program.push_str(&JsValue::Number(f64::from(*component)).js_literal());
+    }
+    program.push(']');
+}
+
 fn action_program_inner(
     kind: ActionKind,
     event: &FieldEvent,
@@ -968,6 +1005,16 @@ fn action_program_inner(
         if let Some(border_style) = &field.border_style {
             program.push_str(", border_style: ");
             program.push_str(&JsValue::String(border_style.clone()).js_literal());
+        }
+        if let Some(color) = field.text_color {
+            push_js_color(&mut program, "text_color", color);
+        }
+        if let Some(color) = field.fill_color {
+            push_js_color(&mut program, "fill_color", color);
+        }
+        if let Some(color) = field.border_color {
+            push_js_color(&mut program, "border_color", color);
+            push_js_color(&mut program, "stroke_color", color);
         }
         if field.read_only {
             program.push_str(", readonly: true");
