@@ -1176,6 +1176,52 @@ event.value = before + ":" + pp.printerName;
     }
 
     #[test]
+    fn doc_file_import_and_export_apis_record_explicit_effects() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var saved = doc.saveAs("/tmp/out.pdf", { bCopy: true });
+var imported = doc.importAnFDF("/tmp/in.fdf");
+if (!doc.importAnXFDF("/tmp/in.xfdf")) { imported = false; }
+if (!doc.importXFAData("/tmp/in.xfa")) { imported = false; }
+if (!doc.importTextData("/tmp/in.txt")) { imported = false; }
+var exported = doc.exportAsText("/tmp/out.txt");
+doc.addWatermarkFromFile({ cDIPath: "/tmp/watermark.pdf" });
+doc.addWatermarkFromText({ cText: "Draft" });
+doc.importIcon({}, "/tmp/icon.png");
+event.value = [saved, imported, exported].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("false,false,false"));
+        let effects: Vec<(&str, Option<&str>)> = result
+            .effects
+            .iter()
+            .map(|effect| (effect.kind.as_str(), effect.target.as_deref()))
+            .collect();
+        assert_eq!(
+            effects,
+            vec![
+                ("saveAs", Some("/tmp/out.pdf")),
+                ("importAnFDF", Some("/tmp/in.fdf")),
+                ("importAnXFDF", Some("/tmp/in.xfdf")),
+                ("importXFAData", Some("/tmp/in.xfa")),
+                ("importTextData", Some("/tmp/in.txt")),
+                ("exportAsText", Some("/tmp/out.txt")),
+                ("addWatermarkFromFile", Some("/tmp/watermark.pdf")),
+                ("addWatermarkFromText", Some("Draft")),
+                ("importIcon", Some("/tmp/icon.png")),
+            ]
+        );
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));
@@ -1508,7 +1554,7 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["importAnFDF", "saveAs", "getDataObjectContents"].forEach(function (name) {
+["getDataObjectContents", "getTemplate", "setPageBoxes"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {

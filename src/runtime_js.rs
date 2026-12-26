@@ -1945,6 +1945,43 @@ var doc = {
     }
     __recordEffect("print", null, detail);
   },
+  saveAs: function (cPath, oParams) {
+    __recordEffect("saveAs", cPath === undefined ? null : cPath,
+      oParams && typeof oParams === "object" ? "params" : null);
+    return false;
+  },
+  importAnFDF: function (cPath) {
+    __recordEffect("importAnFDF", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  importAnXFDF: function (cPath) {
+    __recordEffect("importAnXFDF", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  importXFAData: function (cPath) {
+    __recordEffect("importXFAData", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  importTextData: function (cPath) {
+    __recordEffect("importTextData", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  exportAsText: function (cPath) {
+    __recordEffect("exportAsText", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  addWatermarkFromFile: function (oParams) {
+    __recordEffect("addWatermarkFromFile",
+      oParams && typeof oParams === "object" ? (oParams.cDIPath || oParams.cPath || null) : null, null);
+  },
+  addWatermarkFromText: function (oParams) {
+    __recordEffect("addWatermarkFromText",
+      oParams && typeof oParams === "object" ? (oParams.cText || null) : (oParams === undefined ? null : oParams), null);
+  },
+  importIcon: function (oIcon, cPath) {
+    __recordEffect("importIcon", cPath === undefined ? null : cPath, null);
+    return false;
+  },
   getPrintParams: function () {
     return {
       printerName: "",
@@ -2054,12 +2091,9 @@ Object.defineProperty(app, "calculate", {
   set: function (value) { doc.calculate = value; }
 });
 var __doc_unsupported = [
-  "saveAs", "importAnFDF", "importAnXFDF", "importXFAData", "importTextData",
   "importDataObject", "getDataObjectContents", "openDataObject",
-  "exportAsText",
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
-  "addWatermarkFromFile", "addWatermarkFromText", "addWeblinks", "importIcon",
-  "getIcon", "getSound", "importSound", "getTemplate", "setPageBoxes"
+  "addWeblinks", "getIcon", "getSound", "importSound", "getTemplate", "setPageBoxes"
 ];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
