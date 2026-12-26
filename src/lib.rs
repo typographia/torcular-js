@@ -470,6 +470,8 @@ pub struct FieldWidget {
     pub rect: Option<[f64; 4]>,
     /// `/AP /N` on-state name, when known.
     pub export_value: Option<String>,
+    /// `/MK /R` widget rotation in degrees, when known.
+    pub rotation: Option<i64>,
 }
 
 impl FieldWidget {
@@ -489,6 +491,11 @@ impl FieldWidget {
 
     pub fn with_export_value(mut self, value: impl Into<String>) -> Self {
         self.export_value = Some(value.into());
+        self
+    }
+
+    pub fn with_rotation(mut self, rotation: i64) -> Self {
+        self.rotation = Some(rotation);
         self
     }
 }
@@ -973,6 +980,10 @@ fn action_program_inner(
                     Some(value) => program.push_str(&JsValue::String(value.clone()).js_literal()),
                     None => program.push_str("null"),
                 }
+                if let Some(rotation) = widget.rotation {
+                    program.push_str(", rotation: ");
+                    program.push_str(&rotation.to_string());
+                }
                 program.push_str(" }");
             }
             program.push_str("];\n");
@@ -1076,6 +1087,8 @@ fn action_program_inner(
         .unwrap_or_else(|| kind.event_type().to_string());
     program.push_str("var __event_value = ");
     program.push_str(&initial_value.js_literal());
+    program.push_str(";\n__event_rich_value = ");
+    program.push_str(&js_string_array(&rich_value));
     program.push_str(";\nvar event = {\n");
     program.push_str("  change: ");
     program.push_str(&JsValue::String(event.change.clone()).js_literal());
@@ -1101,6 +1114,7 @@ fn action_program_inner(
     program.push_str(if event.will_commit { "true" } else { "false" });
     program.push_str(",\n};\n");
     program.push_str("Object.defineProperty(event, \"value\", { enumerable: true, configurable: true, get: function () { return __event_value; }, set: function (value) { __setEventValue(value); } });\n");
+    program.push_str("Object.defineProperty(event, \"richValue\", { enumerable: true, configurable: true, get: function () { return __event_rich_value; }, set: function (value) { __setEventRichValue(value); } });\n");
 
     program.push_str("var __field = __fieldObject(__current_name);\n");
     program.push_str("var page = { pageNum: ");
@@ -1716,6 +1730,14 @@ mod tests {
         assert!(code.contains("richChangeEx: [\"o\"]"), "{code}");
         assert!(code.contains("richValue: [\"<p>plain</p>\"]"), "{code}");
         assert!(
+            code.contains("Object.defineProperty(event, \"richValue\""),
+            "{code}"
+        );
+        assert!(
+            code.contains("__event_rich_value = [\"<p>plain</p>\"];"),
+            "{code}"
+        );
+        assert!(
             code.contains("__fields[\"note\"].rich_text = \"<p>plain</p>\";"),
             "{code}"
         );
@@ -1802,7 +1824,8 @@ mod tests {
             .with_widgets(vec![FieldWidget::new()
                 .with_page(Some(1))
                 .with_rect([1.0, 2.0, 3.0, 4.0])
-                .with_export_value("Yes")])];
+                .with_export_value("Yes")
+                .with_rotation(90)])];
         let code = action_program(
             ActionKind::Calculate,
             &event,
@@ -1817,7 +1840,9 @@ mod tests {
             "{code}"
         );
         assert!(
-            code.contains("__fields[\"note\"].widgets = [{ page: 1, rect: [1, 2, 3, 4], export_value: \"Yes\" }];"),
+            code.contains(
+                "__fields[\"note\"].widgets = [{ page: 1, rect: [1, 2, 3, 4], export_value: \"Yes\", rotation: 90 }];"
+            ),
             "{code}"
         );
         assert!(

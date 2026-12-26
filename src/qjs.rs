@@ -619,6 +619,94 @@ event.value = rich + "|" + eventRich + "|" + field.richValue[0];
     }
 
     #[test]
+    fn event_rich_value_assignment_tracks_mutation_and_plain_value() {
+        use crate::FieldEntry;
+        let event = FieldEvent::new("note", JsValue::String("plain".to_string()))
+            .with_rich_value(["<p>plain</p>"]);
+        let fields = [
+            FieldEntry::new("note", JsValue::String("plain".to_string()))
+                .with_rich_text("<p>plain</p>")
+                .with_flags(0x200_0000),
+        ];
+        let script = r#"
+var initial = [event.richValue[0], this.richValue[0]].join(",");
+event.richValue = ["<b>event</b>"];
+var afterEvent = [event.value, event.richValue[0], this.richValue[0], getField("note").value].join(",");
+this.richValue = ["<i>field</i>"];
+var afterField = [event.value, event.richValue[0], this.richValue[0], getField("note").value].join(",");
+event.value = initial + "|" + afterEvent + "|" + afterField;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Validate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("<p>plain</p>,<p>plain</p>|event,<b>event</b>,<b>event</b>,event|field,<i>field</i>,<i>field</i>,field")
+        );
+        assert_eq!(result.mutations.len(), 1);
+        assert_eq!(result.mutations[0].name, "note");
+        assert_eq!(
+            result.mutations[0].rich_markup().as_deref(),
+            Some("<i>field</i>")
+        );
+    }
+
+    #[test]
+    fn widget_rect_rotation_and_embedded_icon_artwork_mutate() {
+        use crate::{FieldEntry, FieldKind, FieldWidget};
+        let event = FieldEvent::new("button", JsValue::String("Off".to_string()));
+        let fields = [
+            FieldEntry::new("button", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button)
+                .with_flags(1 << 16)
+                .with_widgets(vec![FieldWidget::new()
+                    .with_page(Some(0))
+                    .with_rect([1.0, 2.0, 3.0, 4.0])]),
+        ];
+        let script = r#"
+var field = getField("button");
+var widget = field.getWidget(0);
+var before = widget.rect.join(":") + "/" + widget.rotation;
+widget.rect = [100, 50, 20, 10];
+widget.rotation = 450;
+field.buttonSetIcon({name: "logo", format: "image/png", data: "data:image/png;base64,iVBORw0KGgo="}, 0);
+event.value = before + "/" + widget.rect.join(":") + "/" + widget.rotation;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("1:2:3:4/0/20:10:100:50/90")
+        );
+        let mutation = result
+            .mutations
+            .iter()
+            .find(|mutation| mutation.name == "button")
+            .unwrap();
+        assert_eq!(mutation.widgets[0].rect, Some([20.0, 10.0, 100.0, 50.0]));
+        assert_eq!(mutation.widgets[0].rotation, Some(90));
+        assert_eq!(mutation.icon_artworks.len(), 1);
+        assert_eq!(mutation.icon_artworks[0].face, 0);
+        assert_eq!(mutation.icon_artworks[0].format, "png");
+        assert_eq!(mutation.icon_artworks[0].name.as_deref(), Some("logo"));
+        assert_eq!(
+            mutation.icon_artworks[0].bytes,
+            b"\x89PNG\r\n\x1a\n".to_vec()
+        );
+    }
+
+    #[test]
     fn date_helpers_parse_format_and_validate() {
         let event = FieldEvent::new("d", JsValue::String("1/2/2024".to_string()));
         let result = crate::run_action(

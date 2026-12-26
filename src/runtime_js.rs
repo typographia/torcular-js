@@ -9,6 +9,7 @@ var __updates = Object.create(null);
 var __field_cache = Object.create(null);
 var __effects = [];
 var __mutations = Object.create(null);
+var __event_rich_value = [];
 var __calculate_now = false;
 var __doc_dirty = (typeof __initial_dirty !== "undefined") ? !!__initial_dirty : false;
 var __timer_id = 0;
@@ -19,6 +20,204 @@ function __fieldMutation(name) {
     __mutations[name] = mutation;
   }
   return mutation;
+}
+function __normalizeRichSegments(value) {
+  if (value === null || value === undefined) { return []; }
+  var list = Array.isArray(value) ? value : [value];
+  var segments = [];
+  for (var index = 0; index < list.length; index++) {
+    segments.push(list[index] === null || list[index] === undefined ? "" : String(list[index]));
+  }
+  return segments;
+}
+function __richPlain(markup) {
+  var out = "";
+  var index = 0;
+  while (index < markup.length) {
+    var ch = markup.charAt(index);
+    if (ch === "<") {
+      var end = markup.indexOf(">", index);
+      if (end === -1) { break; }
+      var tag = markup.slice(index + 1, end).replace(/^\s+|\s+$/g, "").toLowerCase();
+      if (tag.indexOf("br") === 0 || tag === "/p" || tag === "/div" || tag === "/li") {
+        if (!/\n$/.test(out)) { out += "\n"; }
+      }
+      index = end + 1;
+      continue;
+    }
+    if (ch === "&") {
+      var semi = markup.indexOf(";", index + 1);
+      if (semi !== -1 && semi - index <= 12) {
+        var entity = markup.slice(index + 1, semi);
+        var decoded = null;
+        if (entity === "amp") { decoded = "&"; }
+        else if (entity === "lt") { decoded = "<"; }
+        else if (entity === "gt") { decoded = ">"; }
+        else if (entity === "quot") { decoded = "\""; }
+        else if (entity === "apos") { decoded = "'"; }
+        else if (/^#x[0-9a-fA-F]+$/.test(entity) || /^#[0-9]+$/.test(entity)) {
+          var code = entity.charAt(1).toLowerCase() === "x"
+            ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10);
+          if (isFinite(code) && code >= 0 && code <= 0x10ffff &&
+              !(code >= 0xd800 && code <= 0xdfff)) {
+            decoded = String.fromCodePoint ? String.fromCodePoint(code) : String.fromCharCode(code);
+          }
+        }
+        if (decoded !== null) { out += decoded; index = semi + 1; continue; }
+      }
+      out += ch;
+      index += 1;
+      continue;
+    }
+    out += ch;
+    index += 1;
+  }
+  return out;
+}
+function __storeRichValue(name, segments) {
+  var entry = __fields[name];
+  var plain = __richPlain(segments.join(""));
+  if (entry !== undefined) { entry.richValue = segments.slice(); }
+  __fieldMutation(name).rich_value = segments.slice();
+  if (name === __current_name) {
+    __event_rich_value = segments.slice();
+    __setEventValue(plain);
+  } else if (entry !== undefined) {
+    entry.value = plain;
+  }
+  return plain;
+}
+function __setEventRichValue(value) {
+  var segments = __normalizeRichSegments(value);
+  __event_rich_value = segments.slice();
+  if (__current_name !== "" && __fields[__current_name] !== undefined) {
+    __storeRichValue(__current_name, segments);
+  } else {
+    __setEventValue(__richPlain(segments.join("")));
+  }
+}
+function __dataUriMeta(text) {
+  if (typeof text !== "string" || text.slice(0, 5).toLowerCase() !== "data:") { return null; }
+  var comma = text.indexOf(",");
+  if (comma === -1) { return null; }
+  var meta = text.slice(5, comma).toLowerCase();
+  if (meta.indexOf(";base64") === -1) { return null; }
+  var semi = meta.indexOf(";");
+  var mime = semi === -1 ? meta : meta.slice(0, semi);
+  var format = mime.indexOf("image/") === 0 ? mime.slice(6) : mime;
+  if (format === "jpg" || format === "pjpeg") { format = "jpeg"; }
+  return { format: format, base64: text.slice(comma + 1) };
+}
+function __iconBytes(raw) {
+  if (raw === null || raw === undefined) { return null; }
+  if (typeof raw === "string") { return raw; }
+  if (typeof raw === "object") {
+    if (typeof raw.length === "number") {
+      var bytes = [];
+      for (var index = 0; index < raw.length; index++) {
+        var value = Number(raw[index]);
+        if (!isFinite(value) || value < 0 || value > 255 || Math.floor(value) !== value) {
+          return null;
+        }
+        bytes.push(value);
+      }
+      return bytes;
+    }
+    if (typeof raw.byteLength === "number" && typeof Uint8Array !== "undefined") {
+      try { return __iconBytes(new Uint8Array(raw)); } catch (error) {}
+    }
+    var keys = ["bytes", "data", "stream", "content", "appearance", "image", "pixels", "icon"];
+    for (var keyIndex = 0; keyIndex < keys.length; keyIndex++) {
+      var nested = raw[keys[keyIndex]];
+      if (nested !== undefined && nested !== null && nested !== raw) {
+        var resolved = __iconBytes(nested);
+        if (resolved !== null) { return resolved; }
+      }
+    }
+  }
+  return null;
+}
+function __parseIconArtwork(oIcon) {
+  if (oIcon === null || oIcon === undefined) { return null; }
+  if (typeof oIcon === "string") {
+    var meta = __dataUriMeta(oIcon);
+    if (meta === null) { return null; }
+    return { bytes_base64: meta.base64, format: meta.format };
+  }
+  if (typeof oIcon === "number") { return null; }
+  if (Array.isArray(oIcon) || (typeof oIcon === "object" && typeof oIcon.length === "number")) {
+    var arrayBytes = __iconBytes(oIcon);
+    if (arrayBytes === null) { return null; }
+    return { bytes: arrayBytes, format: "" };
+  }
+  if (typeof oIcon !== "object") { return null; }
+  var rawBytes = __iconBytes(oIcon);
+  if (rawBytes === null) { return null; }
+  var artwork = {};
+  if (typeof rawBytes === "string") {
+    var meta = __dataUriMeta(rawBytes);
+    if (meta !== null) { artwork.bytes_base64 = meta.base64; artwork.format = meta.format; }
+    else { artwork.bytes_base64 = rawBytes; }
+  } else {
+    artwork.bytes = rawBytes;
+  }
+  var format = oIcon.format || oIcon.mime || oIcon.mimeType || oIcon.contentType || oIcon.type;
+  if (typeof format === "string" && format.length > 0) {
+    var normalized = format.toLowerCase();
+    if (normalized.indexOf("image/") === 0) { normalized = normalized.slice(6); }
+    if (normalized === "jpg" || normalized === "pjpeg") { normalized = "jpeg"; }
+    artwork.format = normalized;
+  }
+  if (!artwork.format) { artwork.format = ""; }
+  if (typeof oIcon.width === "number" && isFinite(oIcon.width) && oIcon.width > 0) {
+    artwork.width = Math.floor(oIcon.width);
+  }
+  if (typeof oIcon.height === "number" && isFinite(oIcon.height) && oIcon.height > 0) {
+    artwork.height = Math.floor(oIcon.height);
+  }
+  if (typeof oIcon.name === "string" && oIcon.name.length > 0) { artwork.name = oIcon.name; }
+  return artwork;
+}
+function __clearFaceEntry(name, key, face) {
+  var mutation = __fieldMutation(name);
+  var list = mutation[key];
+  if (!list) { return; }
+  var next = [];
+  for (var index = 0; index < list.length; index++) {
+    if (list[index].face !== face) { next.push(list[index]); }
+  }
+  mutation[key] = next;
+}
+function __markIconArtwork(name, face, artwork) {
+  var mutation = __fieldMutation(name);
+  var list = mutation.icon_artworks;
+  if (!list) { list = mutation.icon_artworks = []; }
+  var next = [];
+  for (var index = 0; index < list.length; index++) {
+    if (list[index].face !== face) { next.push(list[index]); }
+  }
+  if (artwork !== null && artwork !== undefined) {
+    var copy = {};
+    for (var key in artwork) {
+      if (Object.prototype.hasOwnProperty.call(artwork, key)) { copy[key] = artwork[key]; }
+    }
+    copy.face = face;
+    next.push(copy);
+    __clearFaceEntry(name, "icons", face);
+  }
+  mutation.icon_artworks = next;
+}
+function __iconNameFromValue(icon) {
+  if (icon === null || icon === undefined) { return null; }
+  if (typeof icon === "string") {
+    if (__dataUriMeta(icon) !== null) { return null; }
+    return icon;
+  }
+  if (typeof icon === "object") {
+    if (typeof icon.name === "string") { return icon.name; }
+    return null;
+  }
+  return String(icon);
 }
 function __normalizeColor(value) {
   if (value === null || value === undefined) { return null; }
@@ -204,10 +403,23 @@ function __widgetPage(entry, index) {
   return entry && entry.page !== null && entry.page !== undefined ? Number(entry.page) : 0;
 }
 function __widgetRect(entry, index) {
+  if (entry && entry.widget_rects && Array.isArray(entry.widget_rects[index])) {
+    return entry.widget_rects[index].slice();
+  }
   if (entry && entry.widgets && entry.widgets[index] && Array.isArray(entry.widgets[index].rect)) {
     return entry.widgets[index].rect.slice();
   }
   return null;
+}
+function __widgetRotation(entry, index) {
+  if (entry && entry.widget_rotations && entry.widget_rotations[index] !== undefined) {
+    return entry.widget_rotations[index];
+  }
+  if (entry && entry.widgets && entry.widgets[index] &&
+      entry.widgets[index].rotation !== undefined && entry.widgets[index].rotation !== null) {
+    return Number(entry.widgets[index].rotation);
+  }
+  return 0;
 }
 function __setButtonValue(name, entry, value, isCurrent) {
   var exports = __exportValues(entry);
@@ -559,18 +771,7 @@ function __fieldObject(name) {
     enumerable: true,
     get: function () { return __entryRichValue(entry); },
     set: function (value) {
-      if (value === null || value === undefined) {
-        entry.richValue = [];
-        __fieldMutation(name).rich_value = [];
-        return;
-      }
-      entry.richValue = Array.isArray(value) ? value.slice() : [value];
-      var segments = [];
-      for (var index = 0; index < entry.richValue.length; index++) {
-        segments.push(entry.richValue[index] === null || entry.richValue[index] === undefined
-          ? "" : String(entry.richValue[index]));
-      }
-      __fieldMutation(name).rich_value = segments;
+      __storeRichValue(name, __normalizeRichSegments(value));
     }
   });
   Object.defineProperty(object, "exportValues", {
@@ -811,8 +1012,67 @@ function __fieldObject(name) {
     });
     Object.defineProperty(widget, "rect", {
       enumerable: true,
-      get: function () { return __widgetRect(entry, index); }
+      get: function () { return __widgetRect(entry, index); },
+      set: function (value) {
+        if (value && typeof value === "object" && !Array.isArray(value) &&
+            value.left !== undefined && value.bottom !== undefined &&
+            value.right !== undefined && value.top !== undefined) {
+          value = [value.left, value.bottom, value.right, value.top];
+        }
+        if (!Array.isArray(value) || value.length !== 4) { return; }
+        var numbers = [];
+        for (var component = 0; component < 4; component++) {
+          var number = Number(value[component]);
+          if (!isFinite(number)) { return; }
+          numbers.push(number);
+        }
+        var rect = [
+          Math.min(numbers[0], numbers[2]),
+          Math.min(numbers[1], numbers[3]),
+          Math.max(numbers[0], numbers[2]),
+          Math.max(numbers[1], numbers[3])
+        ];
+        if (rect[2] - rect[0] <= 0 || rect[3] - rect[1] <= 0) { return; }
+        if (!entry.widget_rects) { entry.widget_rects = []; }
+        entry.widget_rects[index] = rect;
+        __markWidget(name, index, "rect", rect.slice());
+      }
     });
+    Object.defineProperty(widget, "rotation", {
+      enumerable: true,
+      get: function () { return __widgetRotation(entry, index); },
+      set: function (value) {
+        var degrees = Number(value);
+        if (!isFinite(degrees)) { return; }
+        var normalized = Math.round(degrees / 90) * 90;
+        normalized = ((normalized % 360) + 360) % 360;
+        if (!entry.widget_rotations) { entry.widget_rotations = []; }
+        entry.widget_rotations[index] = normalized;
+        __markWidget(name, index, "rotation", normalized);
+      }
+    });
+    Object.defineProperty(widget, "icon", {
+      enumerable: true,
+      get: function () {
+        if (entry.widget_icons && entry.widget_icons[index] !== undefined) {
+          return entry.widget_icons[index];
+        }
+        return null;
+      },
+      set: function (value) {
+        if (!entry.widget_icons) { entry.widget_icons = []; }
+        entry.widget_icons[index] = value;
+        var artwork = __parseIconArtwork(value);
+        if (artwork !== null) {
+          artwork.face = 0;
+          __markWidget(name, index, "icon_artwork", artwork);
+          return;
+        }
+        __markWidget(name, index, "icon", __iconNameFromValue(value));
+        __markWidget(name, index, "icon_face", 0);
+      }
+    });
+    widget.buttonSetIcon = function (oIcon, nFace) { object.buttonSetIcon(oIcon, nFace); };
     Object.defineProperty(widget, "value", {
       enumerable: true,
       get: function () {
@@ -940,13 +1200,13 @@ function __fieldObject(name) {
     if (!entry.button_icons) { entry.button_icons = []; }
     var icon = oIcon === undefined || oIcon === null ? null : oIcon;
     entry.button_icons[face] = icon;
-    var value = null;
-    if (icon !== null) {
-      if (typeof icon === "string") { value = icon; }
-      else if (typeof icon === "object" && typeof icon.name === "string") { value = icon.name; }
-      else { value = String(icon); }
+    var artwork = __parseIconArtwork(icon);
+    if (artwork !== null) {
+      __markIconArtwork(name, face, artwork);
+      return;
     }
-    __markFace(name, "icons", face, value);
+    __clearFaceEntry(name, "icon_artworks", face);
+    __markFace(name, "icons", face, __iconNameFromValue(icon));
   };
   object.buttonImportIcon = function (cPath, nPave) {
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, nPave === undefined ? null : nPave);
@@ -1099,7 +1359,14 @@ var util = {
   printx: null,
   scand: null,
   printf: null,
-  iconStreamFromIcon: function () { return null; },
+  iconStreamFromIcon: function (oIcon) {
+    if (oIcon === null || oIcon === undefined) { return null; }
+    if (typeof oIcon === "string") {
+      var artwork = __parseIconArtwork(oIcon);
+      return artwork === null ? null : { data: oIcon, format: artwork.format || "" };
+    }
+    return oIcon;
+  },
   spansToXML: function (spans) {
     if (spans === null || spans === undefined) { return ""; }
     if (typeof spans === "string") { return spans; }

@@ -19,6 +19,51 @@ pub struct FaceText {
     pub value: String,
 }
 
+/// Embedded artwork for one button face (`0` normal, `1` rollover, `2` down).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IconArtwork {
+    pub face: u8,
+    /// Encoded image bytes (JPEG/PNG) or raw pixel samples.
+    pub bytes: Vec<u8>,
+    /// `jpeg`, `png`, `raw-rgb`, `raw-rgba`, `raw-gray`, `raw-gray-alpha`;
+    /// empty lets the writer detect JPEG/PNG from their magic bytes.
+    pub format: String,
+    /// Pixel dimensions (required for raw formats, optional hints otherwise).
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Optional `/MK` icon name kept alongside the artwork.
+    pub name: Option<String>,
+}
+
+impl IconArtwork {
+    pub fn new(face: u8, bytes: impl Into<Vec<u8>>) -> Self {
+        Self {
+            face: face.min(2),
+            bytes: bytes.into(),
+            format: String::new(),
+            width: None,
+            height: None,
+            name: None,
+        }
+    }
+
+    pub fn with_format(mut self, format: impl Into<String>) -> Self {
+        self.format = format.into();
+        self
+    }
+
+    pub fn with_size(mut self, width: u32, height: u32) -> Self {
+        self.width = Some(width);
+        self.height = Some(height);
+        self
+    }
+
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+}
+
 /// Property changes for one widget control.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WidgetMutation {
@@ -37,6 +82,12 @@ pub struct WidgetMutation {
     pub current_state: Option<String>,
     /// Widget export value (button `/Opt` slot).
     pub export_value: Option<String>,
+    /// Widget `/Rect` in PDF user space `[left, bottom, right, top]`.
+    pub rect: Option<[f64; 4]>,
+    /// Widget `/MK /R` rotation in degrees (multiples of 90).
+    pub rotation: Option<i64>,
+    /// Embedded icon artwork overriding the widget face.
+    pub icon_artwork: Option<IconArtwork>,
 }
 
 impl WidgetMutation {
@@ -56,6 +107,7 @@ impl WidgetMutation {
         }
         if other.icon.is_some() {
             self.icon = other.icon.clone();
+            self.icon_artwork = None;
         }
         if other.icon_face.is_some() {
             self.icon_face = other.icon_face;
@@ -74,6 +126,16 @@ impl WidgetMutation {
         }
         if other.export_value.is_some() {
             self.export_value = other.export_value.clone();
+        }
+        if other.rect.is_some() {
+            self.rect = other.rect;
+        }
+        if other.rotation.is_some() {
+            self.rotation = other.rotation;
+        }
+        if other.icon_artwork.is_some() {
+            self.icon_artwork = other.icon_artwork.clone();
+            self.icon = None;
         }
     }
 }
@@ -116,6 +178,8 @@ pub struct FieldMutation {
     pub export_values: Option<Vec<String>>,
     pub captions: Vec<FaceText>,
     pub icons: Vec<FaceText>,
+    /// Embedded button icon artwork per face; overrides `/MK` icon names.
+    pub icon_artworks: Vec<IconArtwork>,
     pub widgets: Vec<WidgetMutation>,
 }
 
@@ -195,6 +259,14 @@ impl FieldMutation {
         for face in &other.icons {
             self.icons.retain(|existing| existing.face != face.face);
             self.icons.push(face.clone());
+            self.icon_artworks
+                .retain(|existing| existing.face != face.face);
+        }
+        for artwork in &other.icon_artworks {
+            self.icon_artworks
+                .retain(|existing| existing.face != artwork.face);
+            self.icon_artworks.push(artwork.clone());
+            self.icons.retain(|existing| existing.face != artwork.face);
         }
         for widget in &other.widgets {
             if let Some(existing) = self
@@ -251,6 +323,279 @@ fn json_strings(value: &serde_json::Value) -> Option<Vec<String>> {
     )
 }
 
+fn json_rect(value: &serde_json::Value) -> Option<[f64; 4]> {
+    if let Some(array) = value.as_array() {
+        if array.len() != 4 {
+            return None;
+        }
+        let left = json_f64(array.first()?)?;
+        let bottom = json_f64(array.get(1)?)?;
+        let right = json_f64(array.get(2)?)?;
+        let top = json_f64(array.get(3)?)?;
+        return Some([left, bottom, right, top]);
+    }
+    let object = value.as_object()?;
+    let left = object.get("left").and_then(json_f64)?;
+    let bottom = object.get("bottom").and_then(json_f64)?;
+    let right = object.get("right").and_then(json_f64)?;
+    let top = object.get("top").and_then(json_f64)?;
+    Some([left, bottom, right, top])
+}
+
+fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut output = Vec::with_capacity(text.len() / 4 * 3);
+    let mut buffer = 0u32;
+    let mut bits = 0u32;
+    let mut padding = false;
+    for byte in text.bytes() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        let value = match byte {
+            b'A'..=b'Z' => u32::from(byte - b'A'),
+            b'a'..=b'z' => u32::from(byte - b'a') + 26,
+            b'0'..=b'9' => u32::from(byte - b'0') + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            b'=' => {
+                padding = true;
+                continue;
+            }
+            _ => return None,
+        };
+        if padding {
+            return None;
+        }
+        buffer = (buffer << 6) | value;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            output.push((buffer >> bits) as u8);
+        }
+    }
+    Some(output)
+}
+
+fn decode_data_uri(text: &str) -> Option<(Option<String>, Vec<u8>)> {
+    let rest = text.strip_prefix("data:")?;
+    let (meta, data) = rest.split_once(',')?;
+    let lower = meta.to_ascii_lowercase();
+    if !lower.contains(";base64") {
+        return None;
+    }
+    let mime = meta
+        .split(';')
+        .next()
+        .filter(|mime| !mime.is_empty())
+        .map(str::to_string);
+    decode_base64(data).map(|bytes| (mime, bytes))
+}
+
+fn json_bytes(value: &serde_json::Value) -> Option<Vec<u8>> {
+    match value {
+        serde_json::Value::Array(items) => {
+            let mut bytes = Vec::with_capacity(items.len());
+            for item in items {
+                let byte = json_u64(item)?;
+                if byte > 255 {
+                    return None;
+                }
+                bytes.push(byte as u8);
+            }
+            Some(bytes)
+        }
+        serde_json::Value::String(text) => {
+            if let Some((_, bytes)) = decode_data_uri(text) {
+                Some(bytes)
+            } else {
+                decode_base64(text)
+            }
+        }
+        serde_json::Value::Object(object) => {
+            for key in [
+                "bytes", "data", "stream", "content", "image", "pixels", "icon",
+            ] {
+                if let Some(inner) = object.get(key) {
+                    if let Some(bytes) = json_bytes(inner) {
+                        return Some(bytes);
+                    }
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn normalize_icon_format(raw: &str) -> String {
+    let lower = raw.trim().to_ascii_lowercase();
+    let lower = lower.strip_prefix("image/").unwrap_or(&lower);
+    match lower {
+        "jpg" | "jpeg" | "pjpeg" => "jpeg".to_string(),
+        "png" => "png".to_string(),
+        "rgb" | "raw-rgb" => "raw-rgb".to_string(),
+        "rgba" | "raw-rgba" => "raw-rgba".to_string(),
+        "gray" | "grey" | "grayscale" | "grey-scale" | "raw-gray" => "raw-gray".to_string(),
+        "gray-alpha" | "grey-alpha" | "grayalpha" | "greyalpha" | "raw-gray-alpha" => {
+            "raw-gray-alpha".to_string()
+        }
+        other => other.to_string(),
+    }
+}
+
+fn parse_artwork(value: &serde_json::Value, default_face: u8) -> Option<IconArtwork> {
+    if let Some(text) = value.as_str() {
+        let (mime, bytes) = decode_data_uri(text)?;
+        return Some(IconArtwork {
+            face: default_face.min(2),
+            bytes,
+            format: mime
+                .as_deref()
+                .map(normalize_icon_format)
+                .unwrap_or_default(),
+            width: None,
+            height: None,
+            name: None,
+        });
+    }
+    let object = value.as_object()?;
+    let face = object
+        .get("face")
+        .and_then(json_u64)
+        .map(|face| face.min(2) as u8)
+        .unwrap_or(default_face.min(2));
+    let mut bytes_value = None;
+    let mut bytes = None;
+    for key in [
+        "bytes",
+        "bytes_base64",
+        "data",
+        "stream",
+        "content",
+        "appearance",
+        "image",
+        "pixels",
+        "icon",
+    ] {
+        let Some(value) = object.get(key) else {
+            continue;
+        };
+        if let Some(decoded) = json_bytes(value) {
+            bytes_value = Some(value);
+            bytes = Some(decoded);
+            break;
+        }
+    }
+    let bytes_value = bytes_value?;
+    let bytes = bytes?;
+    let mut format = [
+        "format",
+        "mime",
+        "mimeType",
+        "contentType",
+        "content_type",
+        "type",
+    ]
+    .iter()
+    .find_map(|key| object.get(*key).and_then(serde_json::Value::as_str))
+    .map(normalize_icon_format)
+    .unwrap_or_default();
+    if format.is_empty() {
+        if let Some(text) = bytes_value.as_str() {
+            if let Some((mime, _)) = decode_data_uri(text) {
+                format = mime
+                    .as_deref()
+                    .map(normalize_icon_format)
+                    .unwrap_or_default();
+            }
+        }
+    }
+    let width = object
+        .get("width")
+        .and_then(json_u64)
+        .and_then(|value| u32::try_from(value).ok());
+    let height = object
+        .get("height")
+        .and_then(json_u64)
+        .and_then(|value| u32::try_from(value).ok());
+    let name = object
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    Some(IconArtwork {
+        face,
+        bytes,
+        format,
+        width,
+        height,
+        name,
+    })
+}
+
+fn has_artwork_bytes(object: &serde_json::Map<String, serde_json::Value>) -> bool {
+    [
+        "bytes",
+        "bytes_base64",
+        "data",
+        "stream",
+        "content",
+        "appearance",
+        "image",
+        "pixels",
+        "icon",
+    ]
+    .iter()
+    .any(|key| object.contains_key(*key))
+}
+
+fn parse_icon_entries(
+    value: &serde_json::Value,
+    faces: &mut Vec<FaceText>,
+    artworks: &mut Vec<IconArtwork>,
+) {
+    let Some(array) = value.as_array() else {
+        return;
+    };
+    for element in array {
+        let Some(object) = element.as_object() else {
+            continue;
+        };
+        if has_artwork_bytes(object) {
+            if let Some(artwork) = parse_artwork(element, 0) {
+                artworks.retain(|existing| existing.face != artwork.face);
+                artworks.push(artwork);
+            }
+            continue;
+        }
+        let face = object
+            .get("face")
+            .and_then(json_u64)
+            .map(|face| face.min(2) as u8)
+            .unwrap_or(0);
+        let text = object
+            .get("value")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        faces.retain(|existing: &FaceText| existing.face != face);
+        faces.push(FaceText { face, value: text });
+    }
+}
+
+fn parse_artwork_list(value: &serde_json::Value, artworks: &mut Vec<IconArtwork>) {
+    if let Some(array) = value.as_array() {
+        for element in array {
+            if let Some(artwork) = parse_artwork(element, 0) {
+                artworks.retain(|existing| existing.face != artwork.face);
+                artworks.push(artwork);
+            }
+        }
+    } else if let Some(artwork) = parse_artwork(value, 0) {
+        artworks.retain(|existing| existing.face != artwork.face);
+        artworks.push(artwork);
+    }
+}
+
 fn parse_widget(value: &serde_json::Value) -> Option<WidgetMutation> {
     let object = value.as_object()?;
     let mut widget = WidgetMutation::new(
@@ -268,14 +613,17 @@ fn parse_widget(value: &serde_json::Value) -> Option<WidgetMutation> {
         .get("caption_face")
         .and_then(json_u64)
         .map(|face| face.min(2) as u8);
-    widget.icon = object
-        .get("icon")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string);
     widget.icon_face = object
         .get("icon_face")
         .and_then(json_u64)
         .map(|face| face.min(2) as u8);
+    if let Some(icon) = object.get("icon") {
+        if let Some(text) = icon.as_str() {
+            widget.icon = Some(text.to_string());
+        } else if let Some(artwork) = parse_artwork(icon, widget.icon_face.unwrap_or(0)) {
+            widget.icon_artwork = Some(artwork);
+        }
+    }
     widget.color = object.get("color").and_then(json_color);
     widget.background = object.get("background").and_then(json_color);
     widget.border_color = object.get("border_color").and_then(json_color);
@@ -287,6 +635,32 @@ fn parse_widget(value: &serde_json::Value) -> Option<WidgetMutation> {
         .get("export_value")
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
+    widget.rect = object.get("rect").and_then(json_rect);
+    widget.rotation = object
+        .get("rotation")
+        .or_else(|| object.get("mk_rotation"))
+        .and_then(json_i64);
+    let default_face = widget
+        .icon_artwork
+        .as_ref()
+        .map(|artwork| artwork.face)
+        .unwrap_or_else(|| widget.icon_face.unwrap_or(0));
+    if widget.icon_artwork.is_none() {
+        for key in ["icon_artwork", "icon_artworks"] {
+            if let Some(value) = object.get(key) {
+                if let Some(array) = value.as_array() {
+                    if let Some(first) = array.first() {
+                        widget.icon_artwork = parse_artwork(first, default_face);
+                    }
+                } else {
+                    widget.icon_artwork = parse_artwork(value, default_face);
+                }
+                if widget.icon_artwork.is_some() {
+                    break;
+                }
+            }
+        }
+    }
     Some(widget)
 }
 
@@ -386,7 +760,16 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
     });
     mutation.export_values = object.get("export_values").and_then(json_strings);
     mutation.captions = object.get("captions").map(parse_faces).unwrap_or_default();
-    mutation.icons = object.get("icons").map(parse_faces).unwrap_or_default();
+    let mut icon_artworks = Vec::new();
+    if let Some(icons) = object.get("icons") {
+        parse_icon_entries(icons, &mut mutation.icons, &mut icon_artworks);
+    }
+    for key in ["icon_artworks", "icon_artwork"] {
+        if let Some(value) = object.get(key) {
+            parse_artwork_list(value, &mut icon_artworks);
+        }
+    }
+    mutation.icon_artworks = icon_artworks;
     mutation.widgets = object
         .get("widgets")
         .and_then(serde_json::Value::as_array)
@@ -554,11 +937,15 @@ check.exportValues = ["On", "Off2"];
 check.value = "On";
 check.buttonSetCaption("Press", 0);
 check.buttonSetIcon("icon-data", 1);
+check.buttonSetIcon({name: "art", format: "raw-rgb", width: 1, height: 1, bytes: [255, 0, 0]}, 0);
 var widget = check.getWidget(0);
 widget.caption = "Go";
 widget.color = ["RGB", 1, 0, 0];
 widget.background = ["G", 0.75];
 widget.borderColor = ["RGB", 0, 1, 0];
+widget.rect = [10, 20, 120, 60];
+widget.rotation = 90;
+event.richValue = ["<b>event</b>"];
 event.value = "ok";
 "#;
         let result = crate::run_action(
@@ -620,10 +1007,110 @@ event.value = "ok";
                 value: "icon-data".to_string()
             }]
         );
+        assert_eq!(
+            check.icon_artworks,
+            vec![IconArtwork {
+                face: 0,
+                bytes: vec![255, 0, 0],
+                format: "raw-rgb".to_string(),
+                width: Some(1),
+                height: Some(1),
+                name: Some("art".to_string()),
+            }]
+        );
         assert_eq!(check.widgets.len(), 1);
         assert_eq!(check.widgets[0].caption.as_deref(), Some("Go"));
         assert_eq!(check.widgets[0].color, Some(vec![1.0, 0.0, 0.0]));
         assert_eq!(check.widgets[0].background, Some(vec![0.75]));
         assert_eq!(check.widgets[0].border_color, Some(vec![0.0, 1.0, 0.0]));
+        assert_eq!(check.widgets[0].rect, Some([10.0, 20.0, 120.0, 60.0]));
+        assert_eq!(check.widgets[0].rotation, Some(90));
+        let total = by_name("total");
+        assert_eq!(total.rich_markup().as_deref(), Some("<b>event</b>"));
+    }
+
+    #[test]
+    fn envelope_parses_geometry_rotation_and_icon_artwork() {
+        let event = FieldEvent::new("icon", JsValue::String("old".to_string()));
+        let mut provider = CallbackProvider::new(|request: &JsRequest<'_>| {
+            assert_eq!(request.action, ActionKind::Validate);
+            Ok(JsValue::String(
+                r#"TJS1:{"rc":true,"value":"old","updates":[],"alerts":[],"mutations":[
+                    {"name":"icon","icons":[{"face":1,"value":"roll"}],
+                     "icon_artworks":[
+                        {"face":0,"bytes":"AQID","format":"raw-rgb","width":1,"height":1,"name":"art"},
+                        {"face":2,"data":"data:image/png;base64,iVBORw0KGgo="}
+                     ],
+                     "widgets":[{"index":0,"rect":{"left":10,"bottom":20,"right":110,"top":70},"rotation":270,
+                        "icon_artwork":{"face":1,"bytes":[4,5],"format":"raw-gray","width":2,"height":1}}]}
+                ]}"#
+                    .to_string(),
+            ))
+        });
+        let result =
+            crate::run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
+        assert_eq!(result.mutations.len(), 1);
+        let mutation = &result.mutations[0];
+        assert_eq!(
+            mutation.icons,
+            vec![FaceText {
+                face: 1,
+                value: "roll".to_string()
+            }]
+        );
+        assert_eq!(mutation.icon_artworks.len(), 2);
+        assert_eq!(
+            mutation.icon_artworks[0],
+            IconArtwork {
+                face: 0,
+                bytes: vec![1, 2, 3],
+                format: "raw-rgb".to_string(),
+                width: Some(1),
+                height: Some(1),
+                name: Some("art".to_string()),
+            }
+        );
+        assert_eq!(mutation.icon_artworks[1].face, 2);
+        assert_eq!(mutation.icon_artworks[1].bytes, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(mutation.icon_artworks[1].format, "png");
+        let widget = &mutation.widgets[0];
+        assert_eq!(widget.rect, Some([10.0, 20.0, 110.0, 70.0]));
+        assert_eq!(widget.rotation, Some(270));
+        let artwork = widget.icon_artwork.as_ref().unwrap();
+        assert_eq!(artwork.face, 1);
+        assert_eq!(artwork.bytes, vec![4, 5]);
+        assert_eq!(artwork.format, "raw-gray");
+        assert_eq!(artwork.width, Some(2));
+        assert_eq!(artwork.height, Some(1));
+    }
+
+    #[test]
+    fn merge_carries_geometry_rotation_and_artwork() {
+        let mut base = FieldMutation::new("f");
+        base.icon_artworks.push(IconArtwork::new(0, vec![1, 2, 3]));
+        base.widgets.push(WidgetMutation {
+            rect: Some([0.0, 0.0, 10.0, 10.0]),
+            rotation: Some(90),
+            ..WidgetMutation::new(0)
+        });
+        let mut later = FieldMutation::new("f");
+        later.icon_artworks.push(IconArtwork::new(0, vec![9, 8]));
+        later.icon_artworks.push(IconArtwork::new(2, vec![7]));
+        later.widgets.push(WidgetMutation {
+            rect: Some([20.0, 30.0, 120.0, 80.0]),
+            rotation: Some(180),
+            icon_artwork: Some(IconArtwork::new(1, vec![4, 5])),
+            ..WidgetMutation::new(0)
+        });
+        base.merge(&later);
+        assert_eq!(base.icon_artworks.len(), 2);
+        assert_eq!(base.icon_artworks[0].bytes, vec![9, 8]);
+        assert_eq!(base.icon_artworks[1].face, 2);
+        assert_eq!(base.widgets[0].rect, Some([20.0, 30.0, 120.0, 80.0]));
+        assert_eq!(base.widgets[0].rotation, Some(180));
+        assert_eq!(
+            base.widgets[0].icon_artwork.as_ref().unwrap().bytes,
+            vec![4, 5]
+        );
     }
 }
