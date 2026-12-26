@@ -600,6 +600,8 @@ pub struct FieldEntry {
     pub kind: FieldKind,
     /// Zero-based page carrying the field, when known.
     pub page: Option<u32>,
+    /// Field rectangle in PDF user space `[left, bottom, right, top]`.
+    pub rect: Option<[f64; 4]>,
     /// `/Ff` ReadOnly bit.
     pub read_only: bool,
     /// `/Ff` Required bit.
@@ -637,6 +639,7 @@ impl FieldEntry {
             value,
             kind: FieldKind::Text,
             page: None,
+            rect: None,
             read_only: false,
             required: false,
             default_value: None,
@@ -698,6 +701,11 @@ impl FieldEntry {
 
     pub fn with_page(mut self, page: Option<u32>) -> Self {
         self.page = page;
+        self
+    }
+
+    pub fn with_rect(mut self, rect: [f64; 4]) -> Self {
+        self.rect = Some(rect);
         self
     }
 
@@ -902,6 +910,16 @@ fn action_program_inner(
         match field.page {
             Some(page) => program.push_str(&page.to_string()),
             None => program.push_str("null"),
+        }
+        if let Some(rect) = field.rect {
+            program.push_str(", rect: [");
+            for (index, component) in rect.iter().enumerate() {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                program.push_str(&JsValue::Number(*component).js_literal());
+            }
+            program.push(']');
         }
         if field.read_only {
             program.push_str(", readonly: true");

@@ -662,6 +662,13 @@ function __fieldObject(name) {
     },
     set: function () { throw new Error("field.page is read-only"); }
   });
+  Object.defineProperty(object, "rect", {
+    enumerable: true,
+    get: function () {
+      return Array.isArray(entry.rect) ? entry.rect.slice() : null;
+    },
+    set: function () { throw new Error("field.rect is read-only"); }
+  });
   Object.defineProperty(object, "type", {
     enumerable: true,
     get: function () {
