@@ -86,6 +86,8 @@ pub struct WidgetMutation {
     pub rect: Option<[f64; 4]>,
     /// Widget `/MK /R` rotation in degrees (multiples of 90).
     pub rotation: Option<i64>,
+    /// Annotation `/F` flags for this widget control.
+    pub annotation_flags: Option<u32>,
     /// Embedded icon artwork overriding the widget face.
     pub icon_artwork: Option<IconArtwork>,
 }
@@ -132,6 +134,9 @@ impl WidgetMutation {
         }
         if other.rotation.is_some() {
             self.rotation = other.rotation;
+        }
+        if other.annotation_flags.is_some() {
+            self.annotation_flags = other.annotation_flags;
         }
         if other.icon_artwork.is_some() {
             self.icon_artwork = other.icon_artwork.clone();
@@ -646,6 +651,11 @@ fn parse_widget(value: &serde_json::Value) -> Option<WidgetMutation> {
         .get("rotation")
         .or_else(|| object.get("mk_rotation"))
         .and_then(json_i64);
+    widget.annotation_flags = object
+        .get("annotation_flags")
+        .or_else(|| object.get("annotationFlags"))
+        .and_then(json_u64)
+        .and_then(|flags| u32::try_from(flags).ok());
     let default_face = widget
         .icon_artwork
         .as_ref()

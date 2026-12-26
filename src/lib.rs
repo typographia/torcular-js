@@ -511,6 +511,8 @@ pub struct FieldWidget {
     pub export_value: Option<String>,
     /// `/MK /R` widget rotation in degrees, when known.
     pub rotation: Option<i64>,
+    /// Widget annotation `/F` flags, when known.
+    pub annotation_flags: Option<u32>,
 }
 
 impl FieldWidget {
@@ -535,6 +537,11 @@ impl FieldWidget {
 
     pub fn with_rotation(mut self, rotation: i64) -> Self {
         self.rotation = Some(rotation);
+        self
+    }
+
+    pub fn with_annotation_flags(mut self, flags: u32) -> Self {
+        self.annotation_flags = Some(flags);
         self
     }
 }
@@ -1037,6 +1044,10 @@ fn action_program_inner(
                 if let Some(rotation) = widget.rotation {
                     program.push_str(", rotation: ");
                     program.push_str(&rotation.to_string());
+                }
+                if let Some(annotation_flags) = widget.annotation_flags {
+                    program.push_str(", annotation_flags: ");
+                    program.push_str(&annotation_flags.to_string());
                 }
                 program.push_str(" }");
             }

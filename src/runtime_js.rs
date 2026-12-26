@@ -351,6 +351,28 @@ function __flagsFromDisplayMode(flags, mode) {
 function __setAnnotationFlags(fieldName, entry, flags) {
   entry.annotation_flags = flags >>> 0;
   __fieldMutation(fieldName).annotation_flags = entry.annotation_flags;
+  if (entry.widgets && entry.widgets.length) {
+    for (var widgetIndex = 0; widgetIndex < entry.widgets.length; widgetIndex++) {
+      if (entry.widgets[widgetIndex]) {
+        entry.widgets[widgetIndex].annotation_flags = entry.annotation_flags;
+      }
+    }
+  }
+}
+function __widgetAnnotationFlags(entry, index) {
+  if (entry && entry.widgets && entry.widgets[index] &&
+      entry.widgets[index].annotation_flags !== undefined &&
+      entry.widgets[index].annotation_flags !== null) {
+    return Number(entry.widgets[index].annotation_flags) >>> 0;
+  }
+  return __annotationFlags(entry);
+}
+function __setWidgetAnnotationFlags(fieldName, entry, index, flags) {
+  flags = flags >>> 0;
+  if (!entry.widgets) { entry.widgets = []; }
+  while (entry.widgets.length <= index) { entry.widgets.push({}); }
+  entry.widgets[index].annotation_flags = flags;
+  __markWidget(fieldName, index, "annotation_flags", flags);
 }
 function __displayMode(entry) {
   return __displayModeFromFlags(__annotationFlags(entry));
@@ -1243,9 +1265,40 @@ function __fieldObject(name) {
         set: function (value) { object[prop] = value; }
       });
     }
-    __defineWidgetDelegate("display");
-    __defineWidgetDelegate("hidden");
-    __defineWidgetDelegate("print");
+    Object.defineProperty(widget, "display", {
+      enumerable: true,
+      get: function () { return __displayModeFromFlags(__widgetAnnotationFlags(entry, index)); },
+      set: function (value) {
+        __setWidgetAnnotationFlags(name, entry, index,
+          __flagsFromDisplayMode(__widgetAnnotationFlags(entry, index), value));
+      }
+    });
+    Object.defineProperty(widget, "hidden", {
+      enumerable: true,
+      get: function () {
+        var mode = __displayModeFromFlags(__widgetAnnotationFlags(entry, index));
+        return mode === 1 || mode === 3;
+      },
+      set: function (value) {
+        __setWidgetAnnotationFlags(name, entry, index,
+          __flagsFromDisplayMode(__widgetAnnotationFlags(entry, index), value ? 1 : 0));
+      }
+    });
+    Object.defineProperty(widget, "print", {
+      enumerable: true,
+      get: function () {
+        var mode = __displayModeFromFlags(__widgetAnnotationFlags(entry, index));
+        return mode !== 1 && mode !== 2;
+      },
+      set: function (value) {
+        var mode = __displayModeFromFlags(__widgetAnnotationFlags(entry, index));
+        var next = value
+          ? (mode === 2 ? 0 : (mode === 1 ? 3 : mode))
+          : (mode === 0 ? 2 : (mode === 3 ? 1 : mode));
+        __setWidgetAnnotationFlags(name, entry, index,
+          __flagsFromDisplayMode(__widgetAnnotationFlags(entry, index), next));
+      }
+    });
     __defineWidgetDelegate("readonly");
     __defineWidgetDelegate("required");
     Object.defineProperty(widget, "exportValue", {

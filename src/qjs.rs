@@ -1205,10 +1205,11 @@ event.value = [initial, hidden, noPrint, noView, hiddenAgain, printable,
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("0,false,true,5,5,0,10:20:30:40|1,true,false|2,false,false|3,true,true|1,true,false|3,true,true|7|90|10:20:30:40|true|true|2,2,false,false|0.1:0.2:0.3|0.4|0.5|1:0:0")
+            Some("0,false,true,5,5,0,10:20:30:40|1,true,false|2,false,false|3,true,true|1,true,false|3,true,true|7|90|10:20:30:40|true|true|0,2,false,true|0.1:0.2:0.3|0.4|0.5|1:0:0")
         );
         let mutation = result.mutations.iter().find(|m| m.name == "note").unwrap();
-        assert_eq!(mutation.annotation_flags, Some(0));
+        assert_eq!(mutation.annotation_flags, Some(4));
+        assert_eq!(mutation.widgets[0].annotation_flags, Some(0));
         assert_eq!(mutation.flags, Some(3));
         assert_eq!(mutation.max_len, Some(7));
         assert_eq!(mutation.fill_color, Some(vec![0.1, 0.2, 0.3]));
@@ -1324,6 +1325,42 @@ event.value = messages.join("|");
         let value = result.value_string().unwrap_or_default();
         assert!(value.contains("page text is unavailable"), "{value}");
         assert!(value.contains("OCG data is unavailable"), "{value}");
+    }
+
+    #[test]
+    fn widget_display_flags_are_independent_of_the_field_flags() {
+        use crate::{FieldEntry, FieldWidget};
+        let event = FieldEvent::new("total", JsValue::Null);
+        let fields = [FieldEntry::new("multi", JsValue::String("x".to_string()))
+            .with_annotation_flags(4)
+            .with_widgets(vec![
+                FieldWidget::new().with_annotation_flags(2 | 32),
+                FieldWidget::new(),
+            ])];
+        let script = r#"
+var f = getField("multi");
+var a = f.getWidget(0);
+var b = f.getWidget(1);
+var before = [f.display, f.print, a.display, a.hidden, a.print, b.display, b.print].join(",");
+a.display = display.visible;
+var after = [f.display, a.display, a.print, b.display].join(",");
+event.value = before + "|" + after;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("0,true,1,true,false,0,true|0,0,true,0")
+        );
+        let mutation = result.mutations.iter().find(|m| m.name == "multi").unwrap();
+        assert!(mutation.annotation_flags.is_none());
+        assert_eq!(mutation.widgets[0].annotation_flags, Some(4));
     }
 
     #[test]
