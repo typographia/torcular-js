@@ -1806,6 +1806,10 @@ var appChecks = [app.plugins.length, app.numPlugins, app.getNthPlugInName(0) ===
   app.viewerVariation, app.activeDocs.length === 1, app.activeDocs[0] === doc,
   display.hidden, display.noPrint, display.noView, font.Helv].join(",");
 doc.mailForm({ cTo: "a@b.test", cSubject: "Sub" });
+doc.print({ bUI: false, nStart: 1, nEnd: 2 });
+doc.submitForm({ cURL: "https://example.invalid/f", cSubmitAs: "XFDF" });
+doc.mailDoc({ cTo: "c@d.test", cSubject: "Hi" });
+doc.closeDoc();
 doc.gotoNamedDest("Here");
 doc.calculate = false;
 var calc = app.calculate;
@@ -1840,6 +1844,20 @@ event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
         assert!(result.effects.iter().any(|effect| {
             effect.kind == "gotoNamedDest" && effect.target.as_deref() == Some("Here")
         }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "print" && effect.detail.as_deref() == Some("silent")
+        }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "submitForm"
+                && effect.target.as_deref() == Some("https://example.invalid/f")
+                && effect.detail.as_deref() == Some("XFDF")
+        }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "mailDoc"
+                && effect.target.as_deref() == Some("c@d.test")
+                && effect.detail.as_deref() == Some("Hi")
+        }));
+        assert!(result.effects.iter().any(|effect| effect.kind == "closeDoc"));
     }
 
     #[test]

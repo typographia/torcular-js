@@ -2091,6 +2091,10 @@ var doc = {
     var subject = oParams && typeof oParams === "object" ? oParams.cSubject : null;
     __recordEffect("mailForm", to, subject);
   },
+  closeDoc: function () {
+    __recordEffect("closeDoc", null, null);
+    return undefined;
+  },
   gotoNamedDest: function (cName) {
     if (cName && typeof cName === "object") { cName = cName.cName; }
     __recordEffect("gotoNamedDest", cName, null);
