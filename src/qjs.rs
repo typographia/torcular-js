@@ -1189,7 +1189,15 @@ var exported = doc.exportAsText("/tmp/out.txt");
 doc.addWatermarkFromFile({ cDIPath: "/tmp/watermark.pdf" });
 doc.addWatermarkFromText({ cText: "Draft" });
 doc.importIcon({}, "/tmp/icon.png");
-event.value = [saved, imported, exported].join(",");
+doc.importDataObject("data", "/tmp/data.bin");
+var contents = doc.getDataObjectContents("data");
+app.browseForDoc({ bSave: false }, false);
+app.openFDF("/tmp/in.fdf");
+app.newFDF();
+app.mailGetAddrs({ cTo: "a@b.test" });
+app.loadPolicyFile("/tmp/policy.xml");
+app.openDataObject("data");
+event.value = [saved, imported, exported, contents === null].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1199,7 +1207,7 @@ event.value = [saved, imported, exported].join(",");
             &fields,
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("false,false,false"));
+        assert_eq!(result.value_string().as_deref(), Some("false,false,false,true"));
         let effects: Vec<(&str, Option<&str>)> = result
             .effects
             .iter()
@@ -1217,6 +1225,14 @@ event.value = [saved, imported, exported].join(",");
                 ("addWatermarkFromFile", Some("/tmp/watermark.pdf")),
                 ("addWatermarkFromText", Some("Draft")),
                 ("importIcon", Some("/tmp/icon.png")),
+                ("importDataObject", Some("/tmp/data.bin")),
+                ("getDataObjectContents", Some("data")),
+                ("browseForDoc", None),
+                ("openFDF", Some("/tmp/in.fdf")),
+                ("newFDF", None),
+                ("mailGetAddrs", Some("a@b.test")),
+                ("loadPolicyFile", Some("/tmp/policy.xml")),
+                ("openDataObject", Some("data")),
             ]
         );
     }
@@ -1554,7 +1570,7 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["getDataObjectContents", "getTemplate", "setPageBoxes"].forEach(function (name) {
+["extractPages", "getTemplate", "setPageBoxes"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {

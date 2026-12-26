@@ -1684,7 +1684,31 @@ var app = {
     return String(__app_plugins[position]);
   },
   openDoc: __unsupported("app.openDoc"),
-  newDoc: __unsupported("app.newDoc")
+  newDoc: __unsupported("app.newDoc"),
+  browseForDoc: function (oParams, bSave) {
+    __recordEffect("browseForDoc", null, bSave ? "save" : "open");
+    return null;
+  },
+  openFDF: function (cPath) {
+    __recordEffect("openFDF", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  newFDF: function () {
+    __recordEffect("newFDF", null, null);
+    return false;
+  },
+  mailGetAddrs: function (oParams) {
+    __recordEffect("mailGetAddrs", oParams && typeof oParams === "object" ? (oParams.cTo || null) : null, null);
+    return [];
+  },
+  loadPolicyFile: function (cPath) {
+    __recordEffect("loadPolicyFile", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  openDataObject: function (cName) {
+    __recordEffect("openDataObject", cName === undefined ? null : cName, null);
+    return false;
+  }
 };
 Object.defineProperty(app, "plugins", {
   enumerable: true,
@@ -1696,10 +1720,7 @@ Object.defineProperty(app, "numPlugins", {
   get: function () { return __app_plugins.length; },
   set: function () { throw new Error("app.numPlugins is read-only"); }
 });
-var __app_unsupported = [
-  "browseForDoc", "openFDF", "newFDF", "loadPolicyFile", "mailGetAddrs",
-  "openDataObject"
-];
+var __app_unsupported = [];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __app_unsupported.length; __unsupportedIndex++) {
   app[__app_unsupported[__unsupportedIndex]] = __unsupported("app." + __app_unsupported[__unsupportedIndex]);
 }
@@ -1982,6 +2003,19 @@ var doc = {
     __recordEffect("importIcon", cPath === undefined ? null : cPath, null);
     return false;
   },
+  importDataObject: function (cName, cPath) {
+    __recordEffect("importDataObject", cPath === undefined ? null : cPath,
+      cName === undefined ? null : String(cName));
+    return false;
+  },
+  getDataObjectContents: function (cName) {
+    __recordEffect("getDataObjectContents", cName === undefined ? null : String(cName), null);
+    return null;
+  },
+  openDataObject: function (cName) {
+    __recordEffect("openDataObject", cName === undefined ? null : String(cName), null);
+    return false;
+  },
   getPrintParams: function () {
     return {
       printerName: "",
@@ -2091,7 +2125,6 @@ Object.defineProperty(app, "calculate", {
   set: function (value) { doc.calculate = value; }
 });
 var __doc_unsupported = [
-  "importDataObject", "getDataObjectContents", "openDataObject",
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
   "addWeblinks", "getIcon", "getSound", "importSound", "getTemplate", "setPageBoxes"
 ];
