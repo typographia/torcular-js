@@ -1250,6 +1250,37 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
     }
 
     #[test]
+    fn doc_remove_field_marks_removal_and_hides_field() {
+        let event = FieldEvent::new("b", JsValue::String("x".to_string()));
+        let fields = [
+            crate::FieldEntry::new("a", JsValue::String("x".to_string())),
+            crate::FieldEntry::new("b", JsValue::String("x".to_string())),
+        ];
+        let script = r#"
+var before = [doc.numFields, getField("a") !== null, getField("b") !== null].join(",");
+doc.removeField("a");
+var after = [doc.numFields, doc.getField("a") === null, getField("b") !== null,
+  doc.getFieldNames().length].join(",");
+event.value = before + "|" + after;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("2,true,true|1,true,true,1")
+        );
+        let mutation = result.mutations.iter().find(|m| m.name == "a").unwrap();
+        assert!(mutation.remove_field);
+        assert!(result.mutations.iter().all(|m| m.name != "b"));
+    }
+
+    #[test]
     fn field_set_action_records_action_mutations() {
         let event = FieldEvent::new("note", JsValue::String("x".to_string()));
         let fields = [crate::FieldEntry::new("note", JsValue::String("x".to_string()))

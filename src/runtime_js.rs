@@ -1877,6 +1877,22 @@ var doc = {
     if (index && typeof index === "object") { index = index.nIndex; }
     return index >= 0 && index < __field_names.length ? __field_names[index] : null;
   },
+  removeField: function (cName) {
+    var resolved = __resolveFieldName(cName);
+    if (resolved === null) { return; }
+    var names = __terminalChildren(resolved);
+    for (var index = 0; index < names.length; index++) {
+      var name = names[index];
+      __fieldMutation(name).remove_field = true;
+      delete __fields[name];
+      delete __field_cache[name];
+      if (__updates[name] !== undefined) { delete __updates[name]; }
+      var position = __field_names.indexOf(name);
+      if (position !== -1) { __field_names.splice(position, 1); }
+    }
+    doc.numFields = __field_names.length;
+    __doc_dirty = true;
+  },
   getPageNum: function () { return __current_page + 1; },
   getPageCount: function () { return __num_pages; },
   getPageLabel: function (nPage) {

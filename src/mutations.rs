@@ -168,6 +168,8 @@ pub struct FieldActionEdit {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FieldMutation {
     pub name: String,
+    /// Removes the field and its widgets from the AcroForm and pages.
+    pub remove_field: bool,
     /// `/Ff` field flags; `None` leaves them unchanged.
     pub flags: Option<u32>,
     /// `/TU` alternate user-facing field name.
@@ -239,6 +241,9 @@ impl FieldMutation {
     pub fn merge(&mut self, other: &Self) {
         if !other.name.is_empty() {
             self.name = other.name.clone();
+        }
+        if other.remove_field {
+            self.remove_field = true;
         }
         if other.flags.is_some() {
             self.flags = other.flags;
@@ -782,6 +787,10 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
     let object = value.as_object()?;
     let name = object.get("name")?.as_str()?.to_string();
     let mut mutation = FieldMutation::new(name);
+    mutation.remove_field = object
+        .get("remove_field")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     mutation.flags = object
         .get("flags")
         .and_then(json_u64)
