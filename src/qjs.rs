@@ -1892,6 +1892,63 @@ event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
     }
 
     #[test]
+    fn doc_get_annots_returns_page_filtered_metadata() {
+        use crate::AnnotInfo;
+        let event = FieldEvent::new("out", JsValue::Null).with_annotations(vec![
+            AnnotInfo {
+                page: 0,
+                subtype: "Highlight".to_string(),
+                rect: Some([10.0, 20.0, 30.0, 40.0]),
+                contents: Some("Note".to_string()),
+                author: Some("Ann".to_string()),
+                name: Some("n1".to_string()),
+                flags: 2 | 4 | 64,
+                has_appearance: true,
+                color: Some([0.5, 0.25, 1.0]),
+                uri: None,
+                border_width: Some(1.5),
+                border_style: Some("dashed".to_string()),
+                border_dash: vec![3.0, 1.0],
+                border_radii: Some([4.0, 2.0]),
+                modification_date: Some("D:20261226".to_string()),
+                quad_points: vec![[1.0, 2.0], [3.0, 4.0]],
+            },
+            AnnotInfo {
+                page: 1,
+                subtype: "Link".to_string(),
+                uri: Some("https://example.invalid".to_string()),
+                flags: 0,
+                ..AnnotInfo::default()
+            },
+        ]);
+        let script = r#"
+var all = doc.getAnnots();
+var page0 = doc.getAnnots({ nPage: 0 });
+var page1 = doc.getAnnots(1);
+var first = all[0];
+event.value = [
+  all.length, first.type, first.rect.join(":"), first.contents, first.author,
+  first.hidden, first.print, first.readOnly, first.hasAppearance,
+  first.color.join(","), first.borderStyle, first.borderWidth,
+  first.borderRadii.join(":"), first.quadPoints.length,
+  page0.length, page1.length, page1[0].uri, page1[0].hidden
+].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("2|Highlight|10:20:30:40|Note|Ann|true|true|true|true|0.5,0.25,1|dashed|1.5|4:2|2|1|1|https://example.invalid|false")
+        );
+    }
+
+    #[test]
     fn doc_context_absent_reports_explicit_unsupported_errors() {
         let event = FieldEvent::new("out", JsValue::Null);
         let script = r#"

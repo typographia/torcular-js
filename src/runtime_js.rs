@@ -2070,6 +2070,61 @@ var doc = {
     }
     return quads;
   },
+  getAnnots: function (nPage) {
+    if (__annotations === null || __annotations === undefined) {
+      throw new Error("doc.getAnnots is not supported in this context: annotation data is unavailable");
+    }
+    var page = null;
+    if (nPage && typeof nPage === "object") {
+      if (nPage.nPage !== undefined && nPage.nPage !== null) { page = nPage.nPage; }
+    } else if (nPage !== undefined && nPage !== null) {
+      page = nPage;
+    }
+    if (page !== null) {
+      page = Number(page);
+      if (!isFinite(page) || Math.floor(page) !== page || page < 0) {
+        throw new Error("Invalid page number for doc.getAnnots");
+      }
+    }
+    var result = [];
+    for (var index = 0; index < __annotations.length; index++) {
+      var annotation = __annotations[index];
+      if (page !== null && annotation.page !== page) { continue; }
+      var flags = Number(annotation.flags) || 0;
+      var color = annotation.color ? annotation.color.slice() : null;
+      var quads = [];
+      if (annotation.quad_points) {
+        for (var quadIndex = 0; quadIndex < annotation.quad_points.length; quadIndex++) {
+          quads.push(annotation.quad_points[quadIndex].slice());
+        }
+      }
+      result.push({
+        type: String(annotation.subtype || ""),
+        subtype: String(annotation.subtype || ""),
+        page: Number(annotation.page),
+        rect: annotation.rect ? annotation.rect.slice() : null,
+        contents: annotation.contents === null || annotation.contents === undefined ? "" : String(annotation.contents),
+        author: annotation.author === null || annotation.author === undefined ? "" : String(annotation.author),
+        name: annotation.name === null || annotation.name === undefined ? "" : String(annotation.name),
+        flags: flags,
+        hidden: !!(flags & 2),
+        print: !!(flags & 4),
+        noView: !!(flags & 32),
+        readOnly: !!(flags & 64),
+        hasAppearance: !!annotation.has_appearance,
+        color: color,
+        strokeColor: color ? color.slice() : null,
+        uri: annotation.uri === null || annotation.uri === undefined ? null : String(annotation.uri),
+        borderWidth: annotation.border_width === null || annotation.border_width === undefined ? null : Number(annotation.border_width),
+        borderStyle: annotation.border_style === null || annotation.border_style === undefined ? null : String(annotation.border_style),
+        borderDash: annotation.border_dash ? annotation.border_dash.slice() : [],
+        borderRadii: annotation.border_radii ? annotation.border_radii.slice() : null,
+        modificationDate: annotation.modification_date === null || annotation.modification_date === undefined ? "" : String(annotation.modification_date),
+        quadPoints: quads
+      });
+    }
+    return result;
+  },
   getOCGs: function () {
     var objects = __ocgObjects();
     return objects.length === 0 ? null : objects.slice();

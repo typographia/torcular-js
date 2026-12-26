@@ -362,6 +362,8 @@ pub struct FieldEvent {
     /// Optional-content-group context for `doc.getOCGs` / `doc.getOCGByName`;
     /// `None` makes those methods fail explicitly.
     pub ocgs: Option<Vec<OcgInfo>>,
+    /// Annotation context for `doc.getAnnots`; `None` makes that method fail.
+    pub annotations: Option<Vec<AnnotInfo>>,
 }
 
 impl FieldEvent {
@@ -386,6 +388,7 @@ impl FieldEvent {
             document: DocumentMeta::default(),
             pages: None,
             ocgs: None,
+            annotations: None,
         }
     }
 
@@ -486,6 +489,11 @@ impl FieldEvent {
         self.ocgs = Some(ocgs);
         self
     }
+
+    pub fn with_annotations(mut self, annotations: Vec<AnnotInfo>) -> Self {
+        self.annotations = Some(annotations);
+        self
+    }
 }
 
 /// One extracted page word and the quadrilaterals covering it.
@@ -500,6 +508,30 @@ pub struct PageWord {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PageText {
     pub words: Vec<PageWord>,
+}
+
+/// One annotation exposed through `doc.getAnnots`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AnnotInfo {
+    /// Zero-based page carrying the annotation.
+    pub page: u32,
+    /// `/Subtype` (`Widget`, `Link`, `Highlight`, ...).
+    pub subtype: String,
+    /// PDF user-space rectangle `[left, bottom, right, top]`.
+    pub rect: Option<[f64; 4]>,
+    pub contents: Option<String>,
+    pub author: Option<String>,
+    pub name: Option<String>,
+    pub flags: u32,
+    pub has_appearance: bool,
+    pub color: Option<[f32; 3]>,
+    pub uri: Option<String>,
+    pub border_width: Option<f32>,
+    pub border_style: Option<String>,
+    pub border_dash: Vec<f32>,
+    pub border_radii: Option<[f32; 2]>,
+    pub modification_date: Option<String>,
+    pub quad_points: Vec<[f64; 2]>,
 }
 
 /// One optional-content group visible through `doc.getOCGs`.
@@ -1526,6 +1558,11 @@ fn action_program_inner(
         Some(ocgs) => program.push_str(&js_ocgs_literal(ocgs)),
         None => program.push_str("null"),
     }
+    program.push_str(";\nvar __annotations = ");
+    match &event.annotations {
+        Some(annotations) => program.push_str(&js_annotations_literal(annotations)),
+        None => program.push_str("null"),
+    }
     program.push_str(";\n");
     program.push_str(crate::runtime_js::RUNTIME_JS);
 
@@ -1685,6 +1722,99 @@ fn js_page_text_literal(pages: &[PageText]) -> String {
                 out.push(']');
             }
             out.push_str("] }");
+        }
+        out.push_str("] }");
+    }
+    out.push(']');
+    out
+}
+
+fn js_optional_number(value: Option<f64>) -> String {
+    value.map_or_else(|| "null".to_string(), |number| JsValue::Number(number).js_literal())
+}
+
+fn js_optional_string(value: Option<&str>) -> String {
+    value.map_or_else(|| "null".to_string(), |text| JsValue::String(text.to_string()).js_literal())
+}
+
+fn js_annotations_literal(annotations: &[AnnotInfo]) -> String {
+    let mut out = String::from("[");
+    for (index, annotation) in annotations.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str("{ page: ");
+        out.push_str(&annotation.page.to_string());
+        out.push_str(", subtype: ");
+        out.push_str(&JsValue::String(annotation.subtype.clone()).js_literal());
+        out.push_str(", rect: ");
+        match annotation.rect {
+            Some(rect) => {
+                out.push('[');
+                for (component_index, component) in rect.iter().enumerate() {
+                    if component_index > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&JsValue::Number(*component).js_literal());
+                }
+                out.push(']');
+            }
+            None => out.push_str("null"),
+        }
+        out.push_str(", contents: ");
+        out.push_str(&js_optional_string(annotation.contents.as_deref()));
+        out.push_str(", author: ");
+        out.push_str(&js_optional_string(annotation.author.as_deref()));
+        out.push_str(", name: ");
+        out.push_str(&js_optional_string(annotation.name.as_deref()));
+        out.push_str(", flags: ");
+        out.push_str(&annotation.flags.to_string());
+        out.push_str(", has_appearance: ");
+        out.push_str(if annotation.has_appearance { "true" } else { "false" });
+        out.push_str(", color: ");
+        match annotation.color {
+            Some([red, green, blue]) => out.push_str(&format!(
+                "[{}, {}, {}]",
+                JsValue::Number(f64::from(red)).js_literal(),
+                JsValue::Number(f64::from(green)).js_literal(),
+                JsValue::Number(f64::from(blue)).js_literal()
+            )),
+            None => out.push_str("null"),
+        }
+        out.push_str(", uri: ");
+        out.push_str(&js_optional_string(annotation.uri.as_deref()));
+        out.push_str(", border_width: ");
+        out.push_str(&js_optional_number(annotation.border_width.map(f64::from)));
+        out.push_str(", border_style: ");
+        out.push_str(&js_optional_string(annotation.border_style.as_deref()));
+        out.push_str(", border_dash: [");
+        for (dash_index, dash) in annotation.border_dash.iter().enumerate() {
+            if dash_index > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&JsValue::Number(f64::from(*dash)).js_literal());
+        }
+        out.push_str("], border_radii: ");
+        match annotation.border_radii {
+            Some([horizontal, vertical]) => out.push_str(&format!(
+                "[{}, {}]",
+                JsValue::Number(f64::from(horizontal)).js_literal(),
+                JsValue::Number(f64::from(vertical)).js_literal()
+            )),
+            None => out.push_str("null"),
+        }
+        out.push_str(", modification_date: ");
+        out.push_str(&js_optional_string(annotation.modification_date.as_deref()));
+        out.push_str(", quad_points: [");
+        for (point_index, [x, y]) in annotation.quad_points.iter().enumerate() {
+            if point_index > 0 {
+                out.push_str(", ");
+            }
+            out.push('[');
+            out.push_str(&JsValue::Number(*x).js_literal());
+            out.push_str(", ");
+            out.push_str(&JsValue::Number(*y).js_literal());
+            out.push(']');
         }
         out.push_str("] }");
     }
