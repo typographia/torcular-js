@@ -7,7 +7,29 @@
 pub(crate) const RUNTIME_JS: &str = r##"var __alerts = [];
 var __updates = Object.create(null);
 var __field_cache = Object.create(null);
+var __effects = [];
+var __calculate_now = false;
+var __doc_dirty = (typeof __initial_dirty !== "undefined") ? !!__initial_dirty : false;
 var __timer_id = 0;
+function __recordEffect(kind, target, detail) {
+  __effects.push({
+    kind: kind === null || kind === undefined ? "" : String(kind),
+    target: target === null || target === undefined ? null : String(target),
+    detail: detail === null || detail === undefined ? null : String(detail)
+  });
+}
+function __entryFlag(entry, bit) {
+  return !!(entry && entry.flags && (entry.flags & (1 << bit)));
+}
+function __entryFlagProp(entry, name, bit) {
+  return entry && entry[name] !== undefined ? !!entry[name] : __entryFlag(entry, bit);
+}
+function __setEntryFlagProp(entry, name, bit, value) {
+  entry[name] = !!value;
+  var flags = entry.flags || 0;
+  if (value) { entry.flags = flags | (1 << bit); }
+  else { entry.flags = flags & ~(1 << bit); }
+}
 function __typeOfKind(kind) {
   switch (kind) {
     case "combobox": return "combobox";
@@ -37,8 +59,19 @@ function __entryDefault(entry) {
 }
 function __entryRichText(entry) {
   if (!entry) { return false; }
+  if (entry.richText !== undefined) { return !!entry.richText; }
   if (entry.rich_text !== undefined && entry.rich_text !== null) { return true; }
   return !!(entry.flags && (entry.flags & 0x2000000));
+}
+function __parseDefaultAppearance(entry) {
+  var da = entry && entry.default_appearance ? String(entry.default_appearance) : "";
+  var result = { font: "", size: 0 };
+  var match = /(?:\/([^\s\/]+)|([^\s\/]+))\s+([0-9]+(?:\.[0-9]+)?)\s+Tf/.exec(da);
+  if (match) {
+    result.font = match[1] || match[2] || "";
+    result.size = parseFloat(match[3]);
+  }
+  return result;
 }
 function __entryRichValue(entry) {
   if (!entry) { return []; }
@@ -57,9 +90,62 @@ function __ensureItems(entry) {
 }
 function __exportValues(entry) {
   if (!entry.export_values) {
-    entry.export_values = entry.kind === "button" ? ["Yes"] : [];
+    if (entry.widgets && entry.widgets.length > 0) {
+      var names = [];
+      for (var index = 0; index < entry.widgets.length; index++) {
+        var name = entry.widgets[index].export_value;
+        names.push(name === null || name === undefined ? "Yes" : String(name));
+      }
+      entry.export_values = names;
+    } else {
+      entry.export_values = entry.kind === "button" ? ["Yes"] : [];
+    }
   }
   return entry.export_values;
+}
+function __widgetCount(entry) {
+  if (entry && entry.widgets && entry.widgets.length > 0) { return entry.widgets.length; }
+  if (entry && entry.kind === "button") { return Math.max(1, __exportValues(entry).length); }
+  return 1;
+}
+function __widgetPage(entry, index) {
+  if (entry && entry.widgets && entry.widgets[index] &&
+      entry.widgets[index].page !== null && entry.widgets[index].page !== undefined) {
+    return Number(entry.widgets[index].page);
+  }
+  return entry && entry.page !== null && entry.page !== undefined ? Number(entry.page) : 0;
+}
+function __widgetRect(entry, index) {
+  if (entry && entry.widgets && entry.widgets[index] && Array.isArray(entry.widgets[index].rect)) {
+    return entry.widgets[index].rect.slice();
+  }
+  return null;
+}
+function __setButtonValue(name, entry, value, isCurrent) {
+  var exports = __exportValues(entry);
+  var isRadio = __entryFlag(entry, 15);
+  if (!isRadio) {
+    var text = value === null || value === undefined ? "" : String(value);
+    var next = text !== "" && text !== "Off" && exports.indexOf(text) !== -1 ? text : "Off";
+    __setFieldValue(name, next, isCurrent);
+    return;
+  }
+  if (value === null || value === undefined) {
+    __setFieldValue(name, "", isCurrent);
+    return;
+  }
+  var radioValue = String(value);
+  if (exports.indexOf(radioValue) !== -1) {
+    __setFieldValue(name, radioValue, isCurrent);
+    return;
+  }
+  if (radioValue === "Off" && exports.length === 2) {
+    var current = String(__fieldValue(entry));
+    var currentIndex = exports.indexOf(current);
+    var nextIndex = (1 + (currentIndex === -1 ? -1 : currentIndex)) % 2;
+    __setFieldValue(name, exports[nextIndex], isCurrent);
+    return;
+  }
 }
 function __widgetIndex(entry, nWidget) {
   if (nWidget === null || nWidget === undefined) { return -1; }
@@ -93,17 +179,21 @@ function __ensureChoiceState(entry) {
   return entry;
 }
 function __setFieldValue(name, value, isCurrent) {
-  if (__fields[name] === undefined) {
+  var entry = __fields[name];
+  var previous = entry === undefined ? undefined : __fieldValue(entry);
+  if (entry === undefined) {
     __fields[name] = { value: value, kind: "text", page: null };
   } else {
-    __fields[name].value = value;
+    entry.value = value;
   }
   __updates[name] = value;
   if (isCurrent) { __event_value = value; }
+  if (previous === undefined || previous !== value) { __doc_dirty = true; }
 }
 function __setEventValue(value) {
   __event_value = value;
   if (__fields[__current_name] !== undefined) {
+    if (__fieldValue(__fields[__current_name]) !== value) { __doc_dirty = true; }
     __fields[__current_name].value = value;
   }
 }
@@ -181,6 +271,7 @@ function __resetForm(aFields) {
     }
     __setFieldValue(name, value, name === __current_name);
   }
+  if (typeof doc !== "undefined" && doc.calculate) { __calculate_now = true; }
 }
 function __fieldObject(name) {
   if (__field_cache[name] !== undefined) { return __field_cache[name]; }
@@ -205,6 +296,10 @@ function __fieldObject(name) {
     enumerable: true,
     get: function () { return __fieldValue(entry); },
     set: function (value) {
+      if (entry.kind === "button") {
+        __setButtonValue(name, entry, value, name === __current_name);
+        return;
+      }
       __setFieldValue(name, value, name === __current_name);
       if (__isChoice(entry)) {
         __ensureChoiceState(entry);
@@ -229,7 +324,8 @@ function __fieldObject(name) {
   });
   Object.defineProperty(object, "valueAsString", {
     enumerable: true,
-    get: function () { return __fieldString(entry); }
+    get: function () { return __fieldString(entry); },
+    set: function () {}
   });
   Object.defineProperty(object, "display", {
     enumerable: true,
@@ -250,15 +346,127 @@ function __fieldObject(name) {
       entry.has_default = true;
     }
   });
+  Object.defineProperty(object, "readonly", {
+    enumerable: true,
+    get: function () { return entry.readonly !== undefined ? !!entry.readonly : __entryFlag(entry, 0); },
+    set: function (value) { __setEntryFlagProp(entry, "readonly", 0, value); }
+  });
+  Object.defineProperty(object, "required", {
+    enumerable: true,
+    get: function () { return entry.required !== undefined ? !!entry.required : __entryFlag(entry, 1); },
+    set: function (value) { __setEntryFlagProp(entry, "required", 1, value); }
+  });
+  Object.defineProperty(object, "multiline", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "multiline", 12); },
+    set: function (value) { __setEntryFlagProp(entry, "multiline", 12, value); }
+  });
+  Object.defineProperty(object, "password", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "password", 13); },
+    set: function (value) { __setEntryFlagProp(entry, "password", 13, value); }
+  });
+  Object.defineProperty(object, "fileSelect", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "fileSelect", 20); },
+    set: function (value) { __setEntryFlagProp(entry, "fileSelect", 20, value); }
+  });
+  Object.defineProperty(object, "doNotSpellCheck", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "doNotSpellCheck", 22); },
+    set: function (value) { __setEntryFlagProp(entry, "doNotSpellCheck", 22, value); }
+  });
+  Object.defineProperty(object, "doNotScroll", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "doNotScroll", 23); },
+    set: function (value) { __setEntryFlagProp(entry, "doNotScroll", 23, value); }
+  });
+  Object.defineProperty(object, "comb", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "comb", 24); },
+    set: function (value) { __setEntryFlagProp(entry, "comb", 24, value); }
+  });
+  Object.defineProperty(object, "editable", {
+    enumerable: true,
+    get: function () { return __entryFlagProp(entry, "editable", 18); },
+    set: function (value) { __setEntryFlagProp(entry, "editable", 18, value); }
+  });
+  Object.defineProperty(object, "charLimit", {
+    enumerable: true,
+    get: function () { return entry.max_len === undefined || entry.max_len === null ? 0 : entry.max_len; },
+    set: function (value) {
+      if (typeof value !== "number") { throw new Error("Invalid argument value"); }
+      entry.max_len = Math.max(0, Math.floor(value));
+    }
+  });
+  Object.defineProperty(object, "alignment", {
+    enumerable: true,
+    get: function () { return entry.alignment === undefined || entry.alignment === null ? 0 : entry.alignment; },
+    set: function (value) {
+      if (typeof value === "string") {
+        var lower = value.toLowerCase();
+        entry.alignment = lower === "center" ? 1 : lower === "right" ? 2 : 0;
+        return;
+      }
+      var number = Math.floor(Number(value));
+      entry.alignment = isFinite(number) ? Math.min(2, Math.max(0, number)) : 0;
+    }
+  });
+  Object.defineProperty(object, "textFont", {
+    enumerable: true,
+    get: function () {
+      if (entry.text_font !== undefined) { return entry.text_font; }
+      return __parseDefaultAppearance(entry).font;
+    },
+    set: function (value) { entry.text_font = value === null || value === undefined ? "" : String(value); }
+  });
+  Object.defineProperty(object, "textSize", {
+    enumerable: true,
+    get: function () {
+      if (entry.text_size !== undefined) { return entry.text_size; }
+      return __parseDefaultAppearance(entry).size;
+    },
+    set: function (value) { entry.text_size = Number(value) || 0; }
+  });
   Object.defineProperty(object, "richText", {
     enumerable: true,
     get: function () { return __entryRichText(entry); },
-    set: function (value) { entry.richText = !!value; }
+    set: function (value) {
+      entry.richText = !!value;
+      var flags = entry.flags || 0;
+      if (value) { entry.flags = flags | (1 << 25); }
+      else { entry.flags = flags & ~(1 << 25); }
+    }
   });
   Object.defineProperty(object, "richValue", {
     enumerable: true,
     get: function () { return __entryRichValue(entry); },
-    set: function (value) { entry.richValue = Array.isArray(value) ? value.slice() : [value]; }
+    set: function (value) {
+      if (value === null || value === undefined) { entry.richValue = []; return; }
+      entry.richValue = Array.isArray(value) ? value.slice() : [value];
+    }
+  });
+  Object.defineProperty(object, "exportValues", {
+    enumerable: true,
+    get: function () { return __exportValues(entry); },
+    set: function (value) {
+      var values = Array.isArray(value) ? value.slice() : [value];
+      var result = [];
+      for (var index = 0; index < values.length; index++) {
+        result.push(values[index] === null || values[index] === undefined ? "" : String(values[index]));
+      }
+      entry.export_values = result;
+      if (entry.kind === "button") {
+        var current = String(__fieldValue(entry));
+        if (current !== "" && current !== "Off" && result.indexOf(current) === -1) {
+          __setFieldValue(name, "Off", name === __current_name);
+        }
+      }
+    }
+  });
+  Object.defineProperty(object, "numWidgets", {
+    enumerable: true,
+    get: function () { return __widgetCount(entry); }
   });
   Object.defineProperty(object, "multipleSelection", {
     enumerable: true,
@@ -437,16 +645,98 @@ function __fieldObject(name) {
     if (index === -1) { return false; }
     return __entryDefault(entry) === __exportValues(entry)[index];
   };
-  object.setAction = function () {};
-  object.setFocus = function () {};
-  object.browseForFileToSubmit = function () {};
+  var widgetCache = [];
+  object.getWidget = function (nWidget) {
+    var index = Number(nWidget);
+    if (!isFinite(index) || Math.floor(index) !== index ||
+        index < 0 || index >= __widgetCount(entry)) {
+      return null;
+    }
+    if (widgetCache[index]) { return widgetCache[index]; }
+    var widget = {
+      name: name,
+      index: index,
+      type: name === __current_name ? __current_type : __typeOfKind(entry.kind),
+      getField: function () { return object; },
+      checkThisBox: function (bCheckIt) { object.checkThisBox(index, bCheckIt); },
+      isBoxChecked: function () { return object.isBoxChecked(index); },
+      isDefaultChecked: function () { return object.isDefaultChecked(index); }
+    };
+    Object.defineProperty(widget, "page", {
+      enumerable: true,
+      get: function () { return __widgetPage(entry, index); }
+    });
+    Object.defineProperty(widget, "rect", {
+      enumerable: true,
+      get: function () { return __widgetRect(entry, index); }
+    });
+    Object.defineProperty(widget, "value", {
+      enumerable: true,
+      get: function () {
+        if (entry.kind === "button") {
+          var exports = __exportValues(entry);
+          var current = __fieldValue(entry);
+          return current !== "Off" && current === exports[index] ? exports[index] : "Off";
+        }
+        return __fieldValue(entry);
+      },
+      set: function (value) {
+        if (entry.kind === "button") {
+          var exports = __exportValues(entry);
+          if (value === true || (value !== null && value !== undefined && String(value) === exports[index])) {
+            object.checkThisBox(index, true);
+          } else if (value === false || value === null || value === undefined ||
+                     String(value) === "Off" || String(value) === "") {
+            object.checkThisBox(index, false);
+          } else {
+            object.checkThisBox(index, true);
+          }
+          return;
+        }
+        object.value = value;
+      }
+    });
+    widgetCache[index] = widget;
+    return widget;
+  };
+  object.setAction = function (cTrigger, cScript) {
+    if (typeof cTrigger !== "string" || typeof cScript !== "string") { return; }
+    if (!entry.actions) { entry.actions = Object.create(null); }
+    if (!entry.actions[cTrigger]) { entry.actions[cTrigger] = []; }
+    entry.actions[cTrigger].push(cScript);
+  };
+  object.setFocus = function () { __recordEffect("focus", name, null); };
+  object.browseForFileToSubmit = function () { __recordEffect("browseForFile", name, null); };
   object.getLock = function () { return undefined; };
   object.setLock = function () {};
-  object.buttonGetCaption = function () { return ""; };
-  object.buttonGetIcon = function () { return null; };
-  object.buttonSetCaption = function () {};
-  object.buttonSetIcon = function () {};
-  object.buttonImportIcon = function () {};
+  function __faceIndex(nFace) {
+    var face = nFace === undefined || nFace === null ? 0 : Math.floor(Number(nFace));
+    if (!isFinite(face) || face < 0) { return 0; }
+    return face > 2 ? 2 : face;
+  }
+  object.buttonGetCaption = function (nFace) {
+    var face = __faceIndex(nFace);
+    if (!entry.button_captions || entry.button_captions[face] === undefined) { return ""; }
+    return String(entry.button_captions[face]);
+  };
+  object.buttonGetIcon = function (nFace) {
+    var face = __faceIndex(nFace);
+    if (!entry.button_icons || entry.button_icons[face] === undefined) { return null; }
+    return entry.button_icons[face];
+  };
+  object.buttonSetCaption = function (cCaption, nFace) {
+    var face = __faceIndex(nFace);
+    if (!entry.button_captions) { entry.button_captions = []; }
+    entry.button_captions[face] = cCaption === null || cCaption === undefined ? "" : String(cCaption);
+  };
+  object.buttonSetIcon = function (oIcon, nFace) {
+    var face = __faceIndex(nFace);
+    if (!entry.button_icons) { entry.button_icons = []; }
+    entry.button_icons[face] = oIcon === undefined ? null : oIcon;
+  };
+  object.buttonImportIcon = function (cPath, nPave) {
+    __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, nPave === undefined ? null : nPave);
+  };
   object.signatureGetModifications = function () {};
   object.signatureGetSeedValue = function () {};
   object.signatureInfo = function () {};
@@ -467,7 +757,11 @@ var app = {
   formsVersion: 21,
   platform: "Linux",
   version: "21.0",
-  alert: function () {
+  alert: function (cMsg) {
+    if (cMsg && typeof cMsg === "object" && cMsg.cMsg !== undefined) {
+      __alerts.push(String(cMsg.cMsg));
+      return cMsg.nType === 2 || cMsg.nType === 3 ? 4 : 1;
+    }
     var message = [];
     for (var index = 0; index < arguments.length; index++) {
       message.push(String(arguments[index]));
@@ -475,17 +769,32 @@ var app = {
     __alerts.push(message.join(" "));
     return 1;
   },
-  beep: function () {},
+  beep: function (nType) { __recordEffect("beep", nType, null); },
   response: function (cQuestion, cTitle, cDefault) {
     if (cQuestion && typeof cQuestion === "object") { return cQuestion.cDefault || ""; }
     return cDefault || "";
   },
-  setTimeOut: function () { __timer_id += 1; return __timer_id; },
-  setInterval: function () { __timer_id += 1; return __timer_id; },
+  setTimeOut: function (cExpr, nMilliseconds) {
+    __timer_id += 1;
+    __recordEffect("timer", cExpr, "timeout");
+    return __timer_id;
+  },
+  setInterval: function (cExpr, nMilliseconds) {
+    __timer_id += 1;
+    __recordEffect("timer", cExpr, "interval");
+    return __timer_id;
+  },
   clearTimeOut: function () {},
   clearInterval: function () {},
-  execMenuItem: function () { return false; },
-  launchURL: function () { return false; },
+  execMenuItem: function (cMenuItem) { __recordEffect("menuItem", cMenuItem, null); return false; },
+  launchURL: function (cURL, bNewWindow) {
+    __recordEffect("launchURL", cURL, bNewWindow ? "newWindow" : null);
+    return false;
+  },
+  mailMsg: function (oParams) {
+    var to = oParams && typeof oParams === "object" ? oParams.cTo : null;
+    __recordEffect("mailMsg", to, null);
+  },
   getPath: function () { return ""; },
   getNthPlugInName: function () { return ""; },
   openDoc: function () { return null; },
@@ -495,6 +804,29 @@ var doc = {
   numFields: __field_names.length,
   numPages: __num_pages,
   pageNum: __current_page,
+  title: __doc_meta.title,
+  author: __doc_meta.author,
+  subject: __doc_meta.subject,
+  keywords: __doc_meta.keywords,
+  creator: __doc_meta.creator,
+  producer: __doc_meta.producer,
+  creationDate: __doc_meta.creation_date,
+  modDate: __doc_meta.modification_date,
+  documentFileName: __doc_meta.file_name,
+  filesize: __doc_meta.file_size,
+  URL: __doc_meta.url,
+  path: __doc_meta.path,
+  info: {
+    title: __doc_meta.title,
+    author: __doc_meta.author,
+    authors: __doc_meta.author ? [__doc_meta.author] : [],
+    subject: __doc_meta.subject,
+    keywords: __doc_meta.keywords,
+    creator: __doc_meta.creator,
+    producer: __doc_meta.producer,
+    creationdate: __doc_meta.creation_date,
+    moddate: __doc_meta.modification_date
+  },
   getField: getField,
   getFieldNames: function () { return __field_names.slice(); },
   getFields: function () {
@@ -510,18 +842,107 @@ var doc = {
   },
   getPageNum: function () { return __current_page + 1; },
   getPageCount: function () { return __num_pages; },
+  getURL: function () { return __doc_meta.url; },
   resetForm: function (aFields) { __resetForm(aFields); },
-  calculateNow: function () {},
+  submitForm: function (oParams) {
+    var url = null;
+    var format = null;
+    if (typeof oParams === "string") {
+      url = oParams;
+    } else if (oParams && typeof oParams === "object") {
+      url = oParams.cURL !== undefined ? oParams.cURL : (oParams.url !== undefined ? oParams.url : null);
+      format = oParams.cSubmitAs !== undefined ? oParams.cSubmitAs : (oParams.format !== undefined ? oParams.format : null);
+    }
+    __recordEffect("submitForm", url, format);
+  },
+  mailDoc: function (oParams) {
+    var to = oParams && typeof oParams === "object" ? oParams.cTo : null;
+    var subject = oParams && typeof oParams === "object" ? oParams.cSubject : null;
+    __recordEffect("mailDoc", to, subject);
+  },
+  print: function (oParams) {
+    var detail = null;
+    if (oParams && typeof oParams === "object") {
+      if (oParams.bUI === false) { detail = "silent"; }
+      else if (oParams.bUI === true) { detail = "dialog"; }
+    }
+    __recordEffect("print", null, detail);
+  },
+  calculateNow: function () { __calculate_now = true; },
   dirty: false,
   calculate: true,
   delay: false
 };
+Object.defineProperty(doc, "dirty", {
+  enumerable: true,
+  get: function () { return __doc_dirty; },
+  set: function (value) { __doc_dirty = !!value; }
+});
 var util = {
+  MILLISECONDS_IN_DAY: 86400000,
+  MILLISECONDS_IN_WEEK: 604800000,
   printd: null,
   printx: null,
   scand: null,
-  printf: null
+  printf: null,
+  iconStreamFromIcon: function () { return null; },
+  spansToXML: function (spans) {
+    if (spans === null || spans === undefined) { return ""; }
+    if (typeof spans === "string") { return spans; }
+    if (!Array.isArray(spans)) { return String(spans); }
+    var out = [];
+    for (var index = 0; index < spans.length; index++) {
+      var span = spans[index];
+      if (span === null || span === undefined) { continue; }
+      if (typeof span === "string") { out.push(span); continue; }
+      if (typeof span.text === "string") { out.push(span.text); }
+    }
+    return out.join("");
+  },
+  xmlToSpans: function (xml) {
+    return xml === null || xml === undefined ? [] : [{ text: String(xml) }];
+  },
+  stringFromStream: function (stream) {
+    if (stream === null || stream === undefined) { return ""; }
+    if (typeof stream === "string") { return stream; }
+    var bytes = stream;
+    if (stream && typeof stream === "object") {
+      bytes = stream.bytes !== undefined ? stream.bytes : (stream.data !== undefined ? stream.data : stream);
+    }
+    if (typeof bytes === "string") { return bytes; }
+    if (bytes && typeof bytes.length === "number") {
+      var out = "";
+      for (var index = 0; index < bytes.length; index++) {
+        var value = Number(bytes[index]);
+        if (!isFinite(value)) { continue; }
+        out += String.fromCharCode(value & 0xff);
+      }
+      return out;
+    }
+    return String(bytes);
+  }
 };
+var color = {
+  transparent: ["T"],
+  black: ["G", 0],
+  white: ["G", 1],
+  red: ["RGB", 1, 0, 0],
+  green: ["RGB", 0, 1, 0],
+  blue: ["RGB", 0, 0, 1],
+  cyan: ["CMYK", 1, 0, 0, 0],
+  magenta: ["CMYK", 0, 1, 0, 0],
+  yellow: ["CMYK", 0, 0, 1, 0],
+  darkGray: ["G", 0.25],
+  gray: ["G", 0.5],
+  lightGray: ["G", 0.75]
+};
+if (typeof console === "undefined") {
+  var console = {
+    println: function () {},
+    show: function () {},
+    clear: function () {}
+  };
+}
 var __months = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
@@ -1221,7 +1642,9 @@ function __torcular_envelope() {
     rc: event.rc !== false,
     value: result,
     updates: updates,
-    alerts: __alerts
+    alerts: __alerts,
+    effects: __effects,
+    calculateNow: !!__calculate_now
   });
 }
 "##;

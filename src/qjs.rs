@@ -111,27 +111,33 @@ impl QjsProvider {
                     // exception is pending on the context.
                     if matches!(error, rquickjs::Error::Exception) {
                         let caught = ctx.catch();
-                        let message = caught
-                            .as_object()
-                            .map(|object| {
-                                let name = object
-                                    .get::<_, Option<String>>("name")
-                                    .ok()
-                                    .flatten()
-                                    .unwrap_or_default();
-                                let message = object
-                                    .get::<_, Option<String>>("message")
-                                    .ok()
-                                    .flatten()
-                                    .unwrap_or_default();
-                                if name.is_empty() {
-                                    message
-                                } else {
-                                    format!("{name}: {message}")
-                                }
-                            })
-                            .filter(|message| !message.is_empty())
-                            .unwrap_or_else(|| error.to_string());
+                        let message = if let Some(text) =
+                            caught.as_string().and_then(|value| value.to_string().ok())
+                        {
+                            text
+                        } else {
+                            caught
+                                .as_object()
+                                .map(|object| {
+                                    let name = object
+                                        .get::<_, Option<String>>("name")
+                                        .ok()
+                                        .flatten()
+                                        .unwrap_or_default();
+                                    let message = object
+                                        .get::<_, Option<String>>("message")
+                                        .ok()
+                                        .flatten()
+                                        .unwrap_or_default();
+                                    if name.is_empty() {
+                                        message
+                                    } else {
+                                        format!("{name}: {message}")
+                                    }
+                                })
+                                .filter(|message| !message.is_empty())
+                                .unwrap_or_else(|| error.to_string())
+                        };
                         Err(message)
                     } else if matches!(error, rquickjs::Error::Allocation) {
                         Err("out of memory".to_string())
@@ -767,6 +773,248 @@ event.value = [names, fields, pageInfo, resolved, resetA, resetB, timer, cleared
         .unwrap();
         assert!(!result.accepted);
         assert_eq!(result.alerts, ["saving"]);
+    }
+
+    #[test]
+    fn field_widget_export_and_rich_properties_mutate_live_objects() {
+        use crate::{DocumentMeta, FieldWidget};
+        let event = FieldEvent::new("total", JsValue::Null).with_document(DocumentMeta::default());
+        let fields = [
+            crate::FieldEntry::new("check", JsValue::String("Off".to_string()))
+                .with_kind(crate::FieldKind::Button)
+                .with_export_values(vec!["Yes".to_string(), "No".to_string()])
+                .with_widgets(vec![FieldWidget::new()
+                    .with_page(Some(0))
+                    .with_rect([10.0, 20.0, 30.0, 40.0])
+                    .with_export_value("Yes")]),
+            crate::FieldEntry::new("radio", JsValue::String("A".to_string()))
+                .with_kind(crate::FieldKind::Button)
+                .with_flags(1 << 15)
+                .with_export_values(vec!["A".to_string(), "B".to_string()])
+                .with_widgets(vec![
+                    FieldWidget::new().with_page(Some(0)).with_export_value("A"),
+                    FieldWidget::new().with_page(Some(1)).with_export_value("B"),
+                ]),
+            crate::FieldEntry::new("note", JsValue::String("plain".to_string()))
+                .with_rich_text("<p>plain</p>")
+                .with_flags(0x200_0000)
+                .with_max_len(5)
+                .with_alignment(0),
+            crate::FieldEntry::new("da", JsValue::String("x".to_string()))
+                .with_default_appearance("/Helv 12 Tf 0 g"),
+        ];
+        let script = r#"
+var check = getField("check");
+var initialExports = check.exportValues.join(",");
+check.exportValues = ["On", "Off2"];
+check.value = "On";
+var widget = check.getWidget(0);
+var checked = [check.value, check.isBoxChecked(0), widget.value, widget.page,
+  widget.rect.join(":"), widget.getField() === check, check.numWidgets].join(",");
+widget.value = "Off";
+var unchecked = check.value;
+check.value = "Bogus";
+var bogus = check.value;
+var radio = getField("radio");
+radio.value = "B";
+var radioState = [radio.value, radio.isBoxChecked(0), radio.isBoxChecked(1),
+  radio.getWidget(1).value, radio.getWidget(1).page, radio.numWidgets].join(",");
+radio.value = "Off";
+var toggled = radio.value;
+var note = getField("note");
+var richBefore = note.richText;
+note.richText = false;
+var richFalse = note.richText;
+note.richText = true;
+var richTrue = note.richText;
+note.richValue = ["<b>new</b>"];
+note.charLimit = 8;
+note.alignment = "right";
+note.multiline = true;
+note.readonly = true;
+note.password = true;
+note.textSize = 14;
+note.textFont = "F1";
+var props = [richBefore, richFalse, richTrue, note.richValue[0], note.charLimit,
+  note.alignment, note.multiline, note.readonly, note.password, note.textSize,
+  note.textFont].join(",");
+var da = getField("da");
+var daProps = [da.textFont, da.textSize].join(",");
+var caption = [check.buttonGetCaption(0)];
+check.buttonSetCaption("Press", 1);
+caption.push(check.buttonGetCaption(1));
+check.buttonSetIcon("icon-data", 2);
+caption.push(check.buttonGetIcon(2));
+event.value = [initialExports, checked, unchecked, bogus, radioState, toggled, props, daProps, caption.join(":")].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("Yes,No|On,true,On,0,10:20:30:40,true,1|Off|Off|B,false,true,B,1,2|A|true,false,true,<b>new</b>,8,2,true,true,true,14,F1|Helv,12|:Press:icon-data")
+        );
+    }
+
+    #[test]
+    fn document_metadata_effects_helpers_and_dirty_state() {
+        use crate::DocumentMeta;
+        let meta = DocumentMeta {
+            title: "Doc Title".to_string(),
+            author: "Alice".to_string(),
+            subject: "Subject".to_string(),
+            keywords: "one, two".to_string(),
+            creator: "Writer".to_string(),
+            producer: "Producer".to_string(),
+            creation_date: "D:20260101000000Z".to_string(),
+            modification_date: "D:20260102000000Z".to_string(),
+            file_name: "doc.pdf".to_string(),
+            file_size: 2048.0,
+            url: "https://example.test/doc.pdf".to_string(),
+            path: "/doc".to_string(),
+            dirty: false,
+        };
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()))
+            .with_document(meta)
+            .with_page_count(2);
+        let fields = [crate::FieldEntry::new(
+            "a",
+            JsValue::String("x".to_string()),
+        )];
+        let script = r#"
+var info = [doc.title, doc.author, doc.subject, doc.keywords, doc.creator,
+  doc.producer, doc.creationDate, doc.modDate, doc.documentFileName, doc.filesize,
+  doc.URL, doc.path, doc.info.title, doc.info.authors.join(","), doc.dirty].join("|");
+app.launchURL("https://example.test/go", true);
+app.execMenuItem("SaveAs");
+app.beep(1);
+doc.submitForm({ cURL: "https://example.test/submit", cSubmitAs: "HTML" });
+doc.mailDoc({ cTo: "a@b.test", cSubject: "Subject" });
+doc.print({ bUI: false });
+var timer = app.setTimeOut("x=1", 10);
+var helpers = [util.MILLISECONDS_IN_DAY, util.MILLISECONDS_IN_WEEK,
+  util.stringFromStream([72, 105]),
+  util.spansToXML([{ text: "a" }, "b"]),
+  util.xmlToSpans("<p>x</p>")[0].text,
+  color.red.join(","), typeof console.println].join(",");
+getField("a").value = "changed";
+doc.calculateNow();
+event.value = info + "||" + helpers + "||" + doc.dirty + ":" + timer;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("Doc Title|Alice|Subject|one, two|Writer|Producer|D:20260101000000Z|D:20260102000000Z|doc.pdf|2048|https://example.test/doc.pdf|/doc|Doc Title|Alice|false||86400000,604800000,Hi,ab,<p>x</p>,RGB,1,0,0,function||true:1")
+        );
+        assert!(result.calculate_now);
+        assert_eq!(result.update_string("a").as_deref(), Some("changed"));
+        let effects: Vec<(&str, Option<&str>, Option<&str>)> = result
+            .effects
+            .iter()
+            .map(|effect| {
+                (
+                    effect.kind.as_str(),
+                    effect.target.as_deref(),
+                    effect.detail.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            effects,
+            vec![
+                (
+                    "launchURL",
+                    Some("https://example.test/go"),
+                    Some("newWindow")
+                ),
+                ("menuItem", Some("SaveAs"), None),
+                ("beep", Some("1"), None),
+                (
+                    "submitForm",
+                    Some("https://example.test/submit"),
+                    Some("HTML"),
+                ),
+                ("mailDoc", Some("a@b.test"), Some("Subject")),
+                ("print", None, Some("silent")),
+                ("timer", Some("x=1"), Some("timeout")),
+            ]
+        );
+    }
+
+    #[test]
+    fn provider_errors_surface_typed_timeout_runtime_and_memory_kinds() {
+        let event = FieldEvent::new("loop", JsValue::Null);
+        let mut provider = QjsProvider::with_limits(QjsLimits {
+            timeout: Duration::from_millis(30),
+            ..QjsLimits::default()
+        })
+        .unwrap();
+        let error = crate::run_action(
+            &mut provider,
+            ActionKind::Calculate,
+            &event,
+            "while (true) {}",
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(error, JsError::Timeout);
+        assert_eq!(error.kind(), "timeout");
+        assert!(error.to_string().contains("timed out"));
+        assert_eq!(
+            provider
+                .eval(&JsRequest {
+                    code: "1 + 1;",
+                    action: ActionKind::Calculate,
+                    field_name: "loop",
+                })
+                .unwrap(),
+            JsValue::Number(2.0)
+        );
+
+        let error = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            "throw 'boom';",
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(error, JsError::Runtime("boom".to_string()));
+        assert_eq!(error.kind(), "runtime");
+
+        let mut limited = QjsProvider::with_limits(QjsLimits {
+            memory_bytes: 4 * 1024 * 1024,
+            timeout: Duration::from_secs(5),
+            ..QjsLimits::default()
+        })
+        .unwrap();
+        let error = crate::run_action(
+            &mut limited,
+            ActionKind::Calculate,
+            &event,
+            "var values = []; while (true) { values.push(new Array(65536).join('x')); }",
+            &[],
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                JsError::MemoryLimit | JsError::Timeout | JsError::Runtime(_)
+            ),
+            "{error:?}"
+        );
     }
 
     #[test]

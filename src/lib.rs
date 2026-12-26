@@ -175,6 +175,44 @@ impl fmt::Display for JsError {
 
 impl std::error::Error for JsError {}
 
+impl JsError {
+    /// Stable short kind for host logging/UI; the [`Display`](fmt::Display)
+    /// message stays human-readable.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Unavailable => "unavailable",
+            Self::ScriptTooLarge { .. } => "script_too_large",
+            Self::Compile(_) => "compile",
+            Self::Runtime(_) => "runtime",
+            Self::Timeout => "timeout",
+            Self::MemoryLimit => "memory_limit",
+            Self::UnsupportedValue(_) => "unsupported_value",
+        }
+    }
+
+    pub fn is_timeout(&self) -> bool {
+        matches!(self, Self::Timeout)
+    }
+}
+
+/// Document metadata exposed to `doc` and `doc.info` by the JS environment.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DocumentMeta {
+    pub title: String,
+    pub author: String,
+    pub subject: String,
+    pub keywords: String,
+    pub creator: String,
+    pub producer: String,
+    pub creation_date: String,
+    pub modification_date: String,
+    pub file_name: String,
+    pub file_size: f64,
+    pub url: String,
+    pub path: String,
+    pub dirty: bool,
+}
+
 /// Which `/AA` entry (or XFA script) is being run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
@@ -304,6 +342,8 @@ pub struct FieldEvent {
     pub rich_change_ex: Vec<String>,
     /// Rich-text value segments (`event.richValue`).
     pub rich_value: Vec<String>,
+    /// Document metadata visible through `doc` / `doc.info`.
+    pub document: DocumentMeta,
 }
 
 impl FieldEvent {
@@ -325,6 +365,7 @@ impl FieldEvent {
             rich_change: Vec::new(),
             rich_change_ex: Vec::new(),
             rich_value: Vec::new(),
+            document: DocumentMeta::default(),
         }
     }
 
@@ -410,6 +451,43 @@ impl FieldEvent {
         self.target_name = target.into();
         self
     }
+
+    pub fn with_document(mut self, document: DocumentMeta) -> Self {
+        self.document = document;
+        self
+    }
+}
+
+/// One widget control of a form field, for `field.getWidget(n)`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FieldWidget {
+    /// Zero-based page carrying the widget, when known.
+    pub page: Option<u32>,
+    /// Widget rectangle in PDF user space `[left, bottom, right, top]`.
+    pub rect: Option<[f64; 4]>,
+    /// `/AP /N` on-state name, when known.
+    pub export_value: Option<String>,
+}
+
+impl FieldWidget {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_page(mut self, page: Option<u32>) -> Self {
+        self.page = page;
+        self
+    }
+
+    pub fn with_rect(mut self, rect: [f64; 4]) -> Self {
+        self.rect = Some(rect);
+        self
+    }
+
+    pub fn with_export_value(mut self, value: impl Into<String>) -> Self {
+        self.export_value = Some(value.into());
+        self
+    }
 }
 
 /// The Acrobat field type visible to an AF helper.  `AFSimple_Calculate`
@@ -468,6 +546,14 @@ pub struct FieldEntry {
     pub export_values: Vec<String>,
     /// Raw `/Ff` flags (Radio/MultiSelect/RichText/…).
     pub flags: u32,
+    /// `/MaxLen` character limit.
+    pub max_len: Option<usize>,
+    /// `/Q` text alignment (0 left, 1 centre, 2 right).
+    pub alignment: Option<i64>,
+    /// Inherited `/DA` default appearance string.
+    pub default_appearance: Option<String>,
+    /// Widget controls in field order.
+    pub widgets: Vec<FieldWidget>,
 }
 
 impl FieldEntry {
@@ -486,6 +572,10 @@ impl FieldEntry {
             selected_indices: Vec::new(),
             export_values: Vec::new(),
             flags: 0,
+            max_len: None,
+            alignment: None,
+            default_appearance: None,
+            widgets: Vec::new(),
         }
     }
 
@@ -550,6 +640,26 @@ impl FieldEntry {
         self.required = required;
         self
     }
+
+    pub fn with_max_len(mut self, max_len: usize) -> Self {
+        self.max_len = Some(max_len);
+        self
+    }
+
+    pub fn with_alignment(mut self, alignment: i64) -> Self {
+        self.alignment = Some(alignment);
+        self
+    }
+
+    pub fn with_default_appearance(mut self, appearance: impl Into<String>) -> Self {
+        self.default_appearance = Some(appearance.into());
+        self
+    }
+
+    pub fn with_widgets(mut self, widgets: Vec<FieldWidget>) -> Self {
+        self.widgets = widgets;
+        self
+    }
 }
 
 /// A program ready to be evaluated by a provider, plus the metadata a host
@@ -611,6 +721,16 @@ pub struct FieldUpdate {
     pub value: JsValue,
 }
 
+/// One host-visible side effect requested by a script
+/// (`app.launchURL`, `doc.submitForm`, `doc.print`, timers, …).  Nothing is
+/// executed here; callers decide what, if anything, to perform.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionEffect {
+    pub kind: String,
+    pub target: Option<String>,
+    pub detail: Option<String>,
+}
+
 /// Result of running one field action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
@@ -623,6 +743,10 @@ pub struct ActionResult {
     pub updates: Vec<FieldUpdate>,
     /// Messages passed to `app.alert`.
     pub alerts: Vec<String>,
+    /// Side effects requested by the script (recorded, never executed).
+    pub effects: Vec<ActionEffect>,
+    /// True when the script called `doc.calculateNow()` or `doc.resetForm()`.
+    pub calculate_now: bool,
 }
 
 impl ActionResult {
@@ -791,6 +915,63 @@ fn action_program_inner(
             }
             program.push_str("];\n");
         }
+        if let Some(max_len) = field.max_len {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].max_len = ");
+            program.push_str(&max_len.to_string());
+            program.push_str(";\n");
+        }
+        if let Some(alignment) = field.alignment {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].alignment = ");
+            program.push_str(&alignment.to_string());
+            program.push_str(";\n");
+        }
+        if let Some(appearance) = &field.default_appearance {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].default_appearance = ");
+            program.push_str(&JsValue::String(appearance.clone()).js_literal());
+            program.push_str(";\n");
+        }
+        if !field.widgets.is_empty() {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].widgets = [");
+            for (index, widget) in field.widgets.iter().enumerate() {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                program.push_str("{ page: ");
+                match widget.page {
+                    Some(page) => program.push_str(&page.to_string()),
+                    None => program.push_str("null"),
+                }
+                program.push_str(", rect: ");
+                match widget.rect {
+                    Some(rect) => {
+                        program.push('[');
+                        for (component_index, component) in rect.iter().enumerate() {
+                            if component_index > 0 {
+                                program.push_str(", ");
+                            }
+                            program.push_str(&JsValue::Number(*component).js_literal());
+                        }
+                        program.push(']');
+                    }
+                    None => program.push_str("null"),
+                }
+                program.push_str(", export_value: ");
+                match &widget.export_value {
+                    Some(value) => program.push_str(&JsValue::String(value.clone()).js_literal()),
+                    None => program.push_str("null"),
+                }
+                program.push_str(" }");
+            }
+            program.push_str("];\n");
+        }
     }
 
     let current_literal = JsValue::String(event.name.clone()).js_literal();
@@ -830,6 +1011,37 @@ fn action_program_inner(
         None => program.push_str("null"),
     }
     program.push_str(" }; }\n");
+    program.push_str("var __doc_meta = { title: ");
+    program.push_str(&JsValue::String(event.document.title.clone()).js_literal());
+    program.push_str(", author: ");
+    program.push_str(&JsValue::String(event.document.author.clone()).js_literal());
+    program.push_str(", subject: ");
+    program.push_str(&JsValue::String(event.document.subject.clone()).js_literal());
+    program.push_str(", keywords: ");
+    program.push_str(&JsValue::String(event.document.keywords.clone()).js_literal());
+    program.push_str(", creator: ");
+    program.push_str(&JsValue::String(event.document.creator.clone()).js_literal());
+    program.push_str(", producer: ");
+    program.push_str(&JsValue::String(event.document.producer.clone()).js_literal());
+    program.push_str(", creation_date: ");
+    program.push_str(&JsValue::String(event.document.creation_date.clone()).js_literal());
+    program.push_str(", modification_date: ");
+    program.push_str(&JsValue::String(event.document.modification_date.clone()).js_literal());
+    program.push_str(", file_name: ");
+    program.push_str(&JsValue::String(event.document.file_name.clone()).js_literal());
+    program.push_str(", file_size: ");
+    program.push_str(&JsValue::Number(event.document.file_size).js_literal());
+    program.push_str(", url: ");
+    program.push_str(&JsValue::String(event.document.url.clone()).js_literal());
+    program.push_str(", path: ");
+    program.push_str(&JsValue::String(event.document.path.clone()).js_literal());
+    program.push_str(" };\nvar __initial_dirty = ");
+    program.push_str(if event.document.dirty {
+        "true"
+    } else {
+        "false"
+    });
+    program.push_str(";\n");
     program.push_str(crate::runtime_js::RUNTIME_JS);
 
     // `event` mirrors the pdf.js/ Acrobat field event.  Calculate starts with
@@ -838,6 +1050,16 @@ fn action_program_inner(
         JsValue::Null
     } else {
         event.value.clone()
+    };
+    let rich_value = if event.rich_value.is_empty() {
+        fields
+            .iter()
+            .find(|field| field.name == event.name)
+            .and_then(|field| field.rich_text.clone())
+            .map(|markup| vec![markup])
+            .unwrap_or_default()
+    } else {
+        event.rich_value.clone()
     };
     let event_name = event
         .event_name
@@ -859,7 +1081,7 @@ fn action_program_inner(
     program.push_str(",\n  richChangeEx: ");
     program.push_str(&js_string_array(&event.rich_change_ex));
     program.push_str(",\n  richValue: ");
-    program.push_str(&js_string_array(&event.rich_value));
+    program.push_str(&js_string_array(&rich_value));
     program.push_str(",\n  selEnd: ");
     program.push_str(&event.sel_end.to_string());
     program.push_str(",\n  selStart: ");
@@ -883,6 +1105,10 @@ fn action_program_inner(
     program.push_str("page.getFieldNames = doc.getFieldNames;\n");
     program.push_str("page.getNthFieldName = doc.getNthFieldName;\n");
     program.push_str("page.numFields = __field_names.length;\n");
+    program.push_str("page.numPages = __num_pages;\n");
+    program.push_str("page.getPageNum = doc.getPageNum;\n");
+    program.push_str("page.getPageCount = doc.getPageCount;\n");
+    program.push_str("page.doc = doc;\n");
     if matches!(kind, ActionKind::OpenAction | ActionKind::DocumentEvent) {
         program.push_str("event.target = doc;\nevent.source = doc;\nvar __this = doc;\n");
     } else if matches!(kind, ActionKind::PageOpen | ActionKind::PageClose) {
@@ -1035,12 +1261,44 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let effects = object
+        .get("effects")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let item = item.as_object()?;
+                    let kind = item.get("kind")?.as_str()?.to_string();
+                    let target = item
+                        .get("target")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string);
+                    let detail = item
+                        .get("detail")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_string);
+                    Some(ActionEffect {
+                        kind,
+                        target,
+                        detail,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let calculate_now = object
+        .get("calculateNow")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
             accepted,
             updates,
             alerts,
+            effects,
+            calculate_now,
         });
     }
     if kind.produces_value() {
@@ -1049,6 +1307,8 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             accepted: true,
             updates,
             alerts,
+            effects,
+            calculate_now,
         });
     }
     if kind.is_document_or_page() {
@@ -1057,6 +1317,8 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             accepted,
             updates,
             alerts,
+            effects,
+            calculate_now,
         });
     }
     Ok(ActionResult {
@@ -1064,6 +1326,8 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         accepted,
         updates,
         alerts,
+        effects,
+        calculate_now,
     })
 }
 
@@ -1080,6 +1344,8 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             accepted,
             updates: Vec::new(),
             alerts: Vec::new(),
+            effects: Vec::new(),
+            calculate_now: false,
         });
     }
     if kind.produces_value() {
@@ -1091,6 +1357,8 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             accepted: true,
             updates: Vec::new(),
             alerts: Vec::new(),
+            effects: Vec::new(),
+            calculate_now: false,
         })
     } else {
         Ok(ActionResult {
@@ -1098,6 +1366,8 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             accepted: !matches!(value, JsValue::Bool(false)),
             updates: Vec::new(),
             alerts: Vec::new(),
+            effects: Vec::new(),
+            calculate_now: false,
         })
     }
 }
@@ -1487,6 +1757,109 @@ mod tests {
         assert!(code.contains("event.target = page;"), "{code}");
         assert!(code.contains("var __this = page;"), "{code}");
         assert!(code.contains("page.getField = getField;"), "{code}");
+    }
+
+    #[test]
+    fn extended_field_metadata_doc_meta_and_effects_round_trip() {
+        use crate::{ActionEffect, DocumentMeta, FieldWidget};
+        let meta = DocumentMeta {
+            title: "Doc Title".to_string(),
+            author: "Alice".to_string(),
+            subject: "Subject".to_string(),
+            keywords: "one, two".to_string(),
+            creator: "Writer".to_string(),
+            producer: "Producer".to_string(),
+            creation_date: "D:20260101000000Z".to_string(),
+            modification_date: "D:20260102000000Z".to_string(),
+            file_name: "doc.pdf".to_string(),
+            file_size: 2048.0,
+            url: "https://example.test/doc.pdf".to_string(),
+            path: "/doc".to_string(),
+            dirty: true,
+        };
+        let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
+        let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
+            .with_max_len(8)
+            .with_alignment(1)
+            .with_default_appearance("/Helv 12 Tf 0 g")
+            .with_widgets(vec![FieldWidget::new()
+                .with_page(Some(1))
+                .with_rect([1.0, 2.0, 3.0, 4.0])
+                .with_export_value("Yes")])];
+        let code = action_program(
+            ActionKind::Calculate,
+            &event,
+            "doc.calculateNow();",
+            &fields,
+        )
+        .unwrap();
+        assert!(code.contains("__fields[\"note\"].max_len = 8;"), "{code}");
+        assert!(code.contains("__fields[\"note\"].alignment = 1;"), "{code}");
+        assert!(
+            code.contains("__fields[\"note\"].default_appearance = \"/Helv 12 Tf 0 g\";"),
+            "{code}"
+        );
+        assert!(
+            code.contains("__fields[\"note\"].widgets = [{ page: 1, rect: [1, 2, 3, 4], export_value: \"Yes\" }];"),
+            "{code}"
+        );
+        assert!(
+            code.contains("var __doc_meta = { title: \"Doc Title\""),
+            "{code}"
+        );
+        assert!(code.contains("file_size: 2048"), "{code}");
+        assert!(code.contains("var __initial_dirty = true;"), "{code}");
+        assert!(code.contains("effects: __effects"), "{code}");
+        assert!(code.contains("calculateNow: !!__calculate_now"), "{code}");
+        assert!(code.contains("object.getWidget = function"), "{code}");
+        assert!(code.contains("\"exportValues\""), "{code}");
+        assert!(code.contains("MILLISECONDS_IN_DAY"), "{code}");
+        assert!(code.contains("stringFromStream"), "{code}");
+
+        let mut provider = fake_provider(
+            "doc.calculateNow();",
+            JsValue::String(
+                "TJS1:{\"rc\":true,\"value\":\"ok\",\"updates\":[],\"alerts\":[],\"effects\":[{\"kind\":\"launchURL\",\"target\":\"https://example.test\",\"detail\":null}],\"calculateNow\":true}"
+                    .to_string(),
+            ),
+        );
+        let result = run_action(
+            &mut provider,
+            ActionKind::Calculate,
+            &event,
+            "doc.calculateNow();",
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("ok"));
+        assert!(result.calculate_now);
+        assert_eq!(
+            result.effects,
+            [ActionEffect {
+                kind: "launchURL".to_string(),
+                target: Some("https://example.test".to_string()),
+                detail: None,
+            }]
+        );
+    }
+
+    #[test]
+    fn js_error_kinds_are_stable() {
+        assert_eq!(JsError::Unavailable.kind(), "unavailable");
+        assert_eq!(JsError::Timeout.kind(), "timeout");
+        assert!(JsError::Timeout.is_timeout());
+        assert_eq!(JsError::MemoryLimit.kind(), "memory_limit");
+        assert_eq!(
+            JsError::ScriptTooLarge { size: 10, limit: 5 }.kind(),
+            "script_too_large"
+        );
+        assert_eq!(JsError::Compile("bad".to_string()).kind(), "compile");
+        assert_eq!(JsError::Runtime("boom".to_string()).kind(), "runtime");
+        assert_eq!(
+            JsError::UnsupportedValue("object").kind(),
+            "unsupported_value"
+        );
+        assert!(!JsError::Runtime("boom".to_string()).is_timeout());
     }
 
     #[test]
