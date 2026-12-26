@@ -1114,8 +1114,11 @@ event.value = initial;
         let script = r#"
 var list = getField("list");
 list.currentValueIndices = [0, 1];
-event.value = doc.exportAsXFDFStr();
+var xfdf = doc.exportAsXFDFStr();
+var fdf = doc.exportAsFDFStr();
 doc.exportAsXFDF("/tmp/out.xfdf", true);
+doc.exportAsFDF("/tmp/out.fdf", true);
+event.value = [xfdf, fdf].join("\n---\n");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1125,12 +1128,24 @@ doc.exportAsXFDF("/tmp/out.xfdf", true);
             &fields,
         )
         .unwrap();
+        let output = result.value_string().expect("export output");
+        let (xfdf, fdf) = output.split_once("\n---\n").expect("separator");
         assert_eq!(
-            result.value_string().as_deref(),
-            Some("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xml:space=\"preserve\">\n<fields>\n<field name=\"note\"><value>a &amp; &lt;b&gt;</value></field>\n<field name=\"check\"><value>Yes</value></field>\n<field name=\"list\"><value>One</value><value>Two</value></field>\n</fields>\n</xfdf>\n")
+            xfdf,
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xml:space=\"preserve\">\n<fields>\n<field name=\"note\"><value>a &amp; &lt;b&gt;</value></field>\n<field name=\"check\"><value>Yes</value></field>\n<field name=\"list\"><value>One</value><value>Two</value></field>\n</fields>\n</xfdf>\n"
         );
+        assert!(fdf.starts_with("%FDF-1.2\n%\u{e2}\u{e3}\u{cf}\u{d3}\n"));
+        assert!(fdf.contains("<< /T (note) /V (a & <b>) >>"), "{fdf}");
+        assert!(fdf.contains("<< /T (check) /V (Yes) >>"), "{fdf}");
+        assert!(
+            fdf.contains("<< /T (list) /V [(One) (Two) ] >>"),
+            "{fdf}"
+        );
+        assert!(fdf.ends_with("%%EOF\n"));
         assert_eq!(result.effects[0].kind, "exportAsXFDF");
         assert_eq!(result.effects[0].target.as_deref(), Some("/tmp/out.xfdf"));
+        assert_eq!(result.effects[1].kind, "exportAsFDF");
+        assert_eq!(result.effects[1].target.as_deref(), Some("/tmp/out.fdf"));
     }
 
     #[test]

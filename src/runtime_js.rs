@@ -1703,6 +1703,58 @@ var __app_unsupported = [
 for (var __unsupportedIndex = 0; __unsupportedIndex < __app_unsupported.length; __unsupportedIndex++) {
   app[__app_unsupported[__unsupportedIndex]] = __unsupported("app." + __app_unsupported[__unsupportedIndex]);
 }
+function __collectFieldValues() {
+  var collected = [];
+  for (var index = 0; index < __field_names.length; index++) {
+    var field = getField(__field_names[index]);
+    if (field === null) { continue; }
+    var values = [];
+    var value = field.value;
+    var isChoice = field.kind === "listbox" || field.kind === "combobox";
+    if (isChoice && field.numItems > 0) {
+      var indices = field.currentValueIndices;
+      if (!Array.isArray(indices)) { indices = [indices]; }
+      for (var item = 0; item < indices.length; item++) {
+        if (typeof indices[item] === "number" && indices[item] >= 0 &&
+            indices[item] < field.numItems) {
+          values.push(String(field.getItemAt(indices[item], true)));
+        }
+      }
+    } else if (field.multipleSelection && Array.isArray(value)) {
+      for (var itemIndex = 0; itemIndex < value.length; itemIndex++) {
+        if (value[itemIndex] !== null && value[itemIndex] !== undefined &&
+            String(value[itemIndex]) !== "") {
+          values.push(String(value[itemIndex]));
+        }
+      }
+    } else if (value !== null && value !== undefined && String(value) !== "" &&
+               !(field.kind === "button" && String(value) === "Off")) {
+      values.push(String(value));
+    }
+    if (values.length > 0) {
+      collected.push({ name: String(field.name), values: values });
+    }
+  }
+  return collected;
+}
+function __pdfStringBytes(value) {
+  var encoded = encodeURIComponent(String(value));
+  var out = "";
+  for (var index = 0; index < encoded.length; index++) {
+    var ch = encoded.charAt(index);
+    var byte = ch === "%" ? parseInt(encoded.substr(index + 1, 2), 16)
+      : encoded.charCodeAt(index);
+    if (ch === "%") { index += 2; }
+    if (byte === 40 || byte === 41 || byte === 92) {
+      out += "\\" + String.fromCharCode(byte);
+    } else if (byte >= 32 && byte <= 126) {
+      out += String.fromCharCode(byte);
+    } else {
+      out += "\\" + ("00" + byte.toString(8)).slice(-3);
+    }
+  }
+  return "(" + out + ")";
+}
 var doc = {
   numFields: __field_names.length,
   numPages: __num_pages,
@@ -1902,40 +1954,54 @@ var doc = {
         .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     var out = '<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n<fields>\n';
-    for (var index = 0; index < __field_names.length; index++) {
-      var field = getField(__field_names[index]);
-      if (field === null) { continue; }
-      var values = [];
-      var value = field.value;
-      var isChoice = field.kind === "listbox" || field.kind === "combobox";
-      if (isChoice && field.numItems > 0) {
-        var indices = field.currentValueIndices;
-        if (!Array.isArray(indices)) { indices = [indices]; }
-        for (var item = 0; item < indices.length; item++) {
-          if (typeof indices[item] === "number" && indices[item] >= 0 &&
-              indices[item] < field.numItems) {
-            values.push(String(field.getItemAt(indices[item], true)));
-          }
-        }
-      } else if (field.multipleSelection && Array.isArray(value)) {
-        for (var itemIndex = 0; itemIndex < value.length; itemIndex++) {
-          if (value[itemIndex] !== null && value[itemIndex] !== undefined &&
-              String(value[itemIndex]) !== "") {
-            values.push(String(value[itemIndex]));
-          }
-        }
-      } else if (value !== null && value !== undefined && String(value) !== "" &&
-                 !(field.kind === "button" && String(value) === "Off")) {
-        values.push(String(value));
-      }
-      if (values.length === 0) { continue; }
+    var collected = __collectFieldValues();
+    for (var index = 0; index < collected.length; index++) {
+      var field = collected[index];
       out += '<field name="' + escapeXml(field.name) + '">';
-      for (var v = 0; v < values.length; v++) {
-        out += "<value>" + escapeXml(values[v]) + "</value>";
+      for (var v = 0; v < field.values.length; v++) {
+        out += "<value>" + escapeXml(field.values[v]) + "</value>";
       }
       out += "</field>\n";
     }
     out += "</fields>\n</xfdf>\n";
+    return out;
+  },
+  exportAsFDF: function (cPath, bAnnotations) {
+    __recordEffect("exportAsFDF", cPath === undefined ? null : cPath, !!bAnnotations);
+  },
+  exportAsFDFStr: function (bAnnotations) {
+    var collected = __collectFieldValues();
+    var fields = "";
+    for (var index = 0; index < collected.length; index++) {
+      var field = collected[index];
+      if (field.values.length === 1) {
+        fields += "<< /T " + __pdfStringBytes(field.name) + " /V " +
+          __pdfStringBytes(field.values[0]) + " >> ";
+      } else {
+        var array = "[";
+        for (var valueIndex = 0; valueIndex < field.values.length; valueIndex++) {
+          array += __pdfStringBytes(field.values[valueIndex]) + " ";
+        }
+        fields += "<< /T " + __pdfStringBytes(field.name) + " /V " + array + "] >> ";
+      }
+    }
+    var objects = [
+      "<< /Type /Catalog /FDF 2 0 R >>",
+      "<< /Fields [" + fields + "] >>"
+    ];
+    var out = "%FDF-1.2\n%\xE2\xE3\xCF\xD3\n";
+    var offsets = [];
+    for (var number = 0; number < objects.length; number++) {
+      offsets.push(out.length);
+      out += (number + 1) + " 0 obj\n" + objects[number] + "\nendobj\n";
+    }
+    var startXref = out.length;
+    out += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+    for (var offsetIndex = 0; offsetIndex < offsets.length; offsetIndex++) {
+      out += ("0000000000" + offsets[offsetIndex]).slice(-10) + " 00000 n \n";
+    }
+    out += "trailer\n<< /Size " + (objects.length + 1) +
+      " /Root 1 0 R >>\nstartxref\n" + startXref + "\n%%EOF\n";
     return out;
   },
   calculateNow: function () { __calculate_now = true; },
@@ -1966,7 +2032,7 @@ Object.defineProperty(app, "calculate", {
 var __doc_unsupported = [
   "saveAs", "importAnFDF", "importAnXFDF", "importXFAData", "importTextData",
   "importDataObject", "getDataObjectContents", "openDataObject",
-  "exportAsFDF", "exportAsFDFStr", "exportAsText",
+  "exportAsText",
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
   "addWatermarkFromFile", "addWatermarkFromText", "addWeblinks", "importIcon",
   "getIcon", "getSound", "importSound", "getTemplate", "getPrintParams", "setPageBoxes"
