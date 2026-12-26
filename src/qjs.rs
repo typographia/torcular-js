@@ -1677,7 +1677,10 @@ var values = [
   app.thermometer.duration, app.toolbar, app.toolbarHorizontal, app.toolbarVertical,
   GlobalConstants.IDS_AM,
   getField("a").value, getFieldNames().join("|"), getNthFieldName(0),
-  numFields, numPages, doc.getField("a").value
+  numFields, numPages, doc.getField("a").value,
+  doc.docID.join("-"), doc.metadata, doc.dynamicXFAForm, doc.numTemplates,
+  doc.selectedAnnots.length, doc.securityHandler === null, doc.permStatusReady,
+  doc.zoom, doc.zoomType, doc.XFAForeground, doc.pageWindowRect.join(":")
 ].join(",");
 event.value = values;
 "#;
@@ -1691,7 +1694,7 @@ event.value = values;
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("Dissolve,check,solid,1,push,6,1,3,FitPage,0.25,0.75,true,RGB:1:1:0,0.3,true,true,1,true,0,0,0,0,false,false,1,18,100,false,false,false,am,x,a,a,1,2,x")
+            Some("Dissolve,check,solid,1,push,6,1,3,FitPage,0.25,0.75,true,RGB:1:1:0,0.3,true,true,1,true,0,0,0,0,false,false,1,18,100,false,false,false,am,x,a,a,1,2,x,-,,false,0,0,true,true,100,NoVary,false,0:0:0:0")
         );
     }
 
