@@ -2272,8 +2272,13 @@ var doc = {
         flags: flags,
         hidden: !!(flags & 2),
         print: !!(flags & 4),
+        noZoom: !!(flags & 8),
+        noRotate: !!(flags & 16),
         noView: !!(flags & 32),
         readOnly: !!(flags & 64),
+        locked: !!(flags & 128),
+        toggleNoView: !!(flags & 256),
+        lockedContents: !!(flags & 512),
         hasAppearance: !!annotation.has_appearance,
         color: color,
         strokeColor: color ? color.slice() : null,
@@ -2293,7 +2298,10 @@ var doc = {
           contents: source.contents, author: source.author, subject: source.subject,
           name: source.name, opacity: source.opacity,
           flags: source.flags, hidden: source.hidden, print: source.print,
+          noZoom: source.noZoom, noRotate: source.noRotate,
           noView: source.noView, readOnly: source.readOnly,
+          locked: source.locked, toggleNoView: source.toggleNoView,
+          lockedContents: source.lockedContents,
           color: source.color ? source.color.slice() : null,
           strokeColor: source.strokeColor ? source.strokeColor.slice() : null,
           fillColor: source.fillColor ? source.fillColor.slice() : null,
@@ -2402,8 +2410,13 @@ var doc = {
           source.flags = flagBits;
           source.hidden = !!(source.flags & 2);
           source.print = !!(source.flags & 4);
+          source.noZoom = !!(source.flags & 8);
+          source.noRotate = !!(source.flags & 16);
           source.noView = !!(source.flags & 32);
           source.readOnly = !!(source.flags & 64);
+          source.locked = !!(source.flags & 128);
+          source.toggleNoView = !!(source.flags & 256);
+          source.lockedContents = !!(source.flags & 512);
           edit.flags = source.flags;
           changed = true;
         }

@@ -2103,7 +2103,8 @@ event.value = [
   page0.length, page1.length, page1[0].uri, page1[0].hidden,
   first.getProps().contents, first.id.join(":"), first.author, first.name,
   first.borderWidth, first.borderStyle, first.subject, first.opacity,
-  first.fillColor.join(",")
+  first.fillColor.join(","), first.locked, first.noZoom, first.noRotate,
+  first.toggleNoView, first.lockedContents
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2116,7 +2117,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7|false|false|false|false|false")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
