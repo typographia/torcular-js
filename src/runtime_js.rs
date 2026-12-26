@@ -317,6 +317,52 @@ function __setEntryFlagProp(fieldName, entry, name, bit, value) {
   else { entry.flags = flags & ~(1 << bit); }
   __markFlags(fieldName, entry);
 }
+var __ANNOTATION_HIDDEN = 2;
+var __ANNOTATION_PRINT = 4;
+var __ANNOTATION_NOVIEW = 32;
+function __annotationFlags(entry) {
+  if (entry && entry.annotation_flags !== undefined && entry.annotation_flags !== null) {
+    return Number(entry.annotation_flags) >>> 0;
+  }
+  return __ANNOTATION_PRINT;
+}
+function __displayModeFromFlags(flags) {
+  var noView = (flags & __ANNOTATION_HIDDEN) !== 0 || (flags & __ANNOTATION_NOVIEW) !== 0;
+  var printable = (flags & __ANNOTATION_PRINT) !== 0;
+  if (noView) { return printable ? 3 : 1; }
+  return printable ? 0 : 2;
+}
+function __flagsFromDisplayMode(flags, mode) {
+  flags = flags >>> 0;
+  mode = Math.floor(Number(mode));
+  if (!isFinite(mode) || mode < 0) { mode = 0; }
+  if (mode > 3) { mode = 3; }
+  if (mode === 0) {
+    return ((flags & ~(__ANNOTATION_HIDDEN | __ANNOTATION_NOVIEW)) | __ANNOTATION_PRINT) >>> 0;
+  }
+  if (mode === 1) {
+    return ((flags & ~(__ANNOTATION_NOVIEW | __ANNOTATION_PRINT)) | __ANNOTATION_HIDDEN) >>> 0;
+  }
+  if (mode === 2) {
+    return (flags & ~(__ANNOTATION_HIDDEN | __ANNOTATION_NOVIEW | __ANNOTATION_PRINT)) >>> 0;
+  }
+  return ((flags & ~__ANNOTATION_HIDDEN) | __ANNOTATION_NOVIEW | __ANNOTATION_PRINT) >>> 0;
+}
+function __setAnnotationFlags(fieldName, entry, flags) {
+  entry.annotation_flags = flags >>> 0;
+  __fieldMutation(fieldName).annotation_flags = entry.annotation_flags;
+}
+function __displayMode(entry) {
+  return __displayModeFromFlags(__annotationFlags(entry));
+}
+function __setDisplayMode(fieldName, entry, mode) {
+  __setAnnotationFlags(fieldName, entry, __flagsFromDisplayMode(__annotationFlags(entry), mode));
+}
+function __unsupported(name) {
+  return function () {
+    throw new Error(name + " is not supported by Torcular");
+  };
+}
 function __typeOfKind(kind) {
   switch (kind) {
     case "combobox": return "combobox";
@@ -631,7 +677,30 @@ function __fieldObject(name) {
   });
   Object.defineProperty(object, "display", {
     enumerable: true,
-    get: function () { return __fieldString(entry); }
+    get: function () { return __displayMode(entry); },
+    set: function (value) { __setDisplayMode(name, entry, value); }
+  });
+  Object.defineProperty(object, "hidden", {
+    enumerable: true,
+    get: function () {
+      var mode = __displayMode(entry);
+      return mode === 1 || mode === 3;
+    },
+    set: function (value) { __setDisplayMode(name, entry, value ? 1 : 0); }
+  });
+  Object.defineProperty(object, "print", {
+    enumerable: true,
+    get: function () {
+      var mode = __displayMode(entry);
+      return mode !== 1 && mode !== 2;
+    },
+    set: function (value) {
+      var mode = __displayMode(entry);
+      var next = value
+        ? (mode === 2 ? 0 : (mode === 1 ? 3 : mode))
+        : (mode === 0 ? 2 : (mode === 3 ? 1 : mode));
+      __setDisplayMode(name, entry, next);
+    }
   });
   Object.defineProperty(object, "isNull", {
     enumerable: true,
@@ -703,6 +772,27 @@ function __fieldObject(name) {
       __fieldMutation(name).max_len = entry.max_len;
     }
   });
+  Object.defineProperty(object, "maxLength", {
+    enumerable: true,
+    get: function () { return object.charLimit; },
+    set: function (value) { object.charLimit = value; }
+  });
+  Object.defineProperty(object, "rotation", {
+    enumerable: true,
+    get: function () { return __widgetRotation(entry, 0); },
+    set: function (value) {
+      var degrees = Number(value);
+      if (!isFinite(degrees)) { return; }
+      var normalized = Math.round(degrees / 90) * 90;
+      normalized = ((normalized % 360) + 360) % 360;
+      var count = __widgetCount(entry);
+      if (!entry.widget_rotations) { entry.widget_rotations = []; }
+      for (var index = 0; index < count; index++) {
+        entry.widget_rotations[index] = normalized;
+        __markWidget(name, index, "rotation", normalized);
+      }
+    }
+  });
   Object.defineProperty(object, "alignment", {
     enumerable: true,
     get: function () { return entry.alignment === undefined || entry.alignment === null ? 0 : entry.alignment; },
@@ -752,7 +842,9 @@ function __fieldObject(name) {
     });
   }
   __defineFieldColorProp("textColor", "text_color", "text_color");
+  __defineFieldColorProp("fgColor", "text_color", "text_color");
   __defineFieldColorProp("fillColor", "fill_color", "fill_color");
+  __defineFieldColorProp("bgColor", "fill_color", "fill_color");
   __defineFieldColorProp("backgroundColor", "fill_color", "fill_color");
   __defineFieldColorProp("strokeColor", "stroke_color", "stroke_color");
   __defineFieldColorProp("borderColor", "border_color", "border_color");
@@ -1038,6 +1130,8 @@ function __fieldObject(name) {
         __markWidget(name, index, "rect", rect.slice());
       }
     });
+    var rectDescriptor = Object.getOwnPropertyDescriptor(widget, "rect");
+    Object.defineProperty(widget, "viewRect", rectDescriptor);
     Object.defineProperty(widget, "rotation", {
       enumerable: true,
       get: function () { return __widgetRotation(entry, index); },
@@ -1134,12 +1228,26 @@ function __fieldObject(name) {
     }
     __defineWidgetColorProp("color", "widget_colors", "color");
     __defineWidgetColorProp("textColor", "widget_colors", "color");
+    __defineWidgetColorProp("fgColor", "widget_colors", "color");
     __defineWidgetColorProp("fillColor", "widget_backgrounds", "background");
+    __defineWidgetColorProp("bgColor", "widget_backgrounds", "background");
     __defineWidgetColorProp("backgroundColor", "widget_backgrounds", "background");
     __defineWidgetColorProp("background", "widget_backgrounds", "background");
     __defineWidgetColorProp("strokeColor", "widget_borders", "border_color");
     __defineWidgetColorProp("borderColor", "widget_borders", "border_color");
     __defineWidgetColorProp("border", "widget_borders", "border_color");
+    function __defineWidgetDelegate(prop) {
+      Object.defineProperty(widget, prop, {
+        enumerable: true,
+        get: function () { return object[prop]; },
+        set: function (value) { object[prop] = value; }
+      });
+    }
+    __defineWidgetDelegate("display");
+    __defineWidgetDelegate("hidden");
+    __defineWidgetDelegate("print");
+    __defineWidgetDelegate("readonly");
+    __defineWidgetDelegate("required");
     Object.defineProperty(widget, "exportValue", {
       enumerable: true,
       get: function () {
@@ -1160,6 +1268,7 @@ function __fieldObject(name) {
         }
       }
     });
+    widget.setFocus = function () { __recordEffect("focus", name, null); };
     widgetCache[index] = widget;
     return widget;
   };
@@ -1211,12 +1320,12 @@ function __fieldObject(name) {
   object.buttonImportIcon = function (cPath, nPave) {
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, "unsupported");
   };
-  object.signatureGetModifications = function () {};
-  object.signatureGetSeedValue = function () {};
-  object.signatureInfo = function () {};
-  object.signatureSetSeedValue = function () {};
-  object.signatureSign = function () {};
-  object.signatureValidate = function () {};
+  object.signatureGetModifications = __unsupported("field.signatureGetModifications");
+  object.signatureGetSeedValue = __unsupported("field.signatureGetSeedValue");
+  object.signatureInfo = __unsupported("field.signatureInfo");
+  object.signatureSetSeedValue = __unsupported("field.signatureSetSeedValue");
+  object.signatureSign = __unsupported("field.signatureSign");
+  object.signatureValidate = __unsupported("field.signatureValidate");
   __field_cache[name] = object;
   return object;
 }
@@ -1224,9 +1333,91 @@ function getField(name) {
   var resolved = __resolveFieldName(name);
   return resolved === null ? null : __fieldObject(resolved);
 }
+function __pageArg(value, method) {
+  if (value && typeof value === "object") {
+    value = value.nPage !== undefined ? value.nPage : value.pageNum;
+  }
+  var page = Number(value);
+  if (!isFinite(page) || Math.floor(page) !== page) {
+    throw new Error("Invalid page number for " + method);
+  }
+  return page;
+}
+function __pageWordsFor(nPage, method) {
+  if (__page_text === null || __page_text === undefined) {
+    throw new Error(method + " is not supported in this context: page text is unavailable");
+  }
+  var index = __pageArg(nPage, method);
+  if (index < 0 || index >= __page_text.length) {
+    throw new Error("Invalid page number " + index + " for " + method);
+  }
+  var page = __page_text[index];
+  return page && page.words ? page.words : [];
+}
+function __wordIndex(value, method) {
+  if (value && typeof value === "object") { value = value.nWord; }
+  var index = Number(value);
+  if (!isFinite(index) || Math.floor(index) !== index) {
+    throw new Error("Invalid word index for " + method);
+  }
+  return index;
+}
+var __ocg_objects = null;
+function __requireOcgs(method) {
+  if (__ocgs === null || __ocgs === undefined) {
+    throw new Error(method + " is not supported in this context: OCG data is unavailable");
+  }
+  return __ocgs;
+}
+function __ocgObjects() {
+  var data = __requireOcgs("doc.getOCGs");
+  if (__ocg_objects === null) {
+    __ocg_objects = [];
+    for (var index = 0; index < data.length; index++) {
+      var entry = data[index];
+      var object = {};
+      Object.defineProperty(object, "name", {
+        enumerable: true,
+        get: function (source) { return function () { return source.name; }; }(entry),
+        set: function (source) { return function () { throw new Error("OCG.name is read-only"); }; }(entry)
+      });
+      Object.defineProperty(object, "state", {
+        enumerable: true,
+        get: function (source) { return function () { return !!source.state; }; }(entry),
+        set: function (source) { return function () { throw new Error("OCG.state is read-only"); }; }(entry)
+      });
+      __ocg_objects.push(object);
+    }
+  }
+  return __ocg_objects;
+}
+var display = {
+  visible: 0,
+  hidden: 1,
+  noPrint: 2,
+  noView: 3
+};
+var font = {
+  Times: "Times-Roman",
+  TimesB: "Times-Bold",
+  TimesI: "Times-Italic",
+  TimesBI: "Times-BoldItalic",
+  Helv: "Helvetica",
+  HelvB: "Helvetica-Bold",
+  HelvI: "Helvetica-Oblique",
+  HelvBI: "Helvetica-BoldOblique",
+  Cour: "Courier",
+  CourB: "Courier-Bold",
+  CourI: "Courier-Oblique",
+  CourBI: "Courier-BoldOblique",
+  Symbol: "Symbol",
+  ZapfD: "ZapfDingbats"
+};
+var __app_plugins = [];
 var app = {
   viewerVersion: 21,
   viewerType: "Reader",
+  viewerVariation: "Full",
   language: "ENU",
   formsVersion: 21,
   platform: "Linux",
@@ -1270,10 +1461,32 @@ var app = {
     __recordEffect("mailMsg", to, null);
   },
   getPath: function () { return ""; },
-  getNthPlugInName: function () { return ""; },
-  openDoc: function () { return null; },
-  newDoc: function () { return null; }
+  getNthPlugInName: function (index) {
+    if (index && typeof index === "object") { index = index.nIndex; }
+    var position = Math.floor(Number(index));
+    if (!isFinite(position) || position < 0 || position >= __app_plugins.length) { return null; }
+    return String(__app_plugins[position]);
+  },
+  openDoc: __unsupported("app.openDoc"),
+  newDoc: __unsupported("app.newDoc")
 };
+Object.defineProperty(app, "plugins", {
+  enumerable: true,
+  get: function () { return __app_plugins; },
+  set: function () { throw new Error("app.plugins is read-only"); }
+});
+Object.defineProperty(app, "numPlugins", {
+  enumerable: true,
+  get: function () { return __app_plugins.length; },
+  set: function () { throw new Error("app.numPlugins is read-only"); }
+});
+var __app_unsupported = [
+  "browseForDoc", "openFDF", "newFDF", "loadPolicyFile", "mailGetAddrs",
+  "openDataObject"
+];
+for (var __unsupportedIndex = 0; __unsupportedIndex < __app_unsupported.length; __unsupportedIndex++) {
+  app[__app_unsupported[__unsupportedIndex]] = __unsupported("app." + __app_unsupported[__unsupportedIndex]);
+}
 var doc = {
   numFields: __field_names.length,
   numPages: __num_pages,
@@ -1316,6 +1529,54 @@ var doc = {
   },
   getPageNum: function () { return __current_page + 1; },
   getPageCount: function () { return __num_pages; },
+  syncAnnotScan: function () {},
+  getPageNumWords: function (nPage) {
+    return __pageWordsFor(nPage, "doc.getPageNumWords").length;
+  },
+  getPageNthWord: function (nPage, nWord, bStrip) {
+    if (nPage && typeof nPage === "object") {
+      var params = nPage;
+      nPage = params.nPage;
+      nWord = params.nWord;
+      bStrip = params.bStrip;
+    }
+    var words = __pageWordsFor(nPage, "doc.getPageNthWord");
+    var index = __wordIndex(nWord, "doc.getPageNthWord");
+    if (index < 0 || index >= words.length) { return ""; }
+    var word = words[index].text === null || words[index].text === undefined
+      ? "" : String(words[index].text);
+    return bStrip ? word.replace(/^\s+|\s+$/g, "") : word;
+  },
+  getPageNthWordQuads: function (nPage, nWord) {
+    if (nPage && typeof nPage === "object") {
+      var params = nPage;
+      nPage = params.nPage;
+      nWord = params.nWord;
+    }
+    var words = __pageWordsFor(nPage, "doc.getPageNthWordQuads");
+    var index = __wordIndex(nWord, "doc.getPageNthWordQuads");
+    if (index < 0 || index >= words.length) { return []; }
+    var source = words[index].quads || [];
+    var quads = [];
+    for (var quadIndex = 0; quadIndex < source.length; quadIndex++) {
+      quads.push(source[quadIndex].slice());
+    }
+    return quads;
+  },
+  getOCGs: function () {
+    var objects = __ocgObjects();
+    return objects.length === 0 ? null : objects.slice();
+  },
+  getOCGByName: function (cName) {
+    if (cName && typeof cName === "object") { cName = cName.cName; }
+    if (typeof cName !== "string") { return null; }
+    var objects = __ocgObjects();
+    var data = __requireOcgs("doc.getOCGByName");
+    for (var index = 0; index < data.length; index++) {
+      if (String(data[index].name) === cName) { return objects[index]; }
+    }
+    return null;
+  },
   getURL: function () { return __doc_meta.url; },
   resetForm: function (aFields) { __resetForm(aFields); },
   submitForm: function (oParams) {
@@ -1333,6 +1594,15 @@ var doc = {
     var to = oParams && typeof oParams === "object" ? oParams.cTo : null;
     var subject = oParams && typeof oParams === "object" ? oParams.cSubject : null;
     __recordEffect("mailDoc", to, subject);
+  },
+  mailForm: function (oParams) {
+    var to = oParams && typeof oParams === "object" ? oParams.cTo : null;
+    var subject = oParams && typeof oParams === "object" ? oParams.cSubject : null;
+    __recordEffect("mailForm", to, subject);
+  },
+  gotoNamedDest: function (cName) {
+    if (cName && typeof cName === "object") { cName = cName.cName; }
+    __recordEffect("gotoNamedDest", cName, null);
   },
   print: function (oParams) {
     var detail = null;
@@ -1352,6 +1622,32 @@ Object.defineProperty(doc, "dirty", {
   get: function () { return __doc_dirty; },
   set: function (value) { __doc_dirty = !!value; }
 });
+Object.defineProperty(doc, "calculate", {
+  enumerable: true,
+  get: function () { return typeof __doc_calculate === "undefined" ? true : __doc_calculate; },
+  set: function (value) { __doc_calculate = !!value; }
+});
+Object.defineProperty(app, "activeDocs", {
+  enumerable: true,
+  get: function () { return [doc]; },
+  set: function () { throw new Error("app.activeDocs is read-only"); }
+});
+Object.defineProperty(app, "calculate", {
+  enumerable: true,
+  get: function () { return doc.calculate; },
+  set: function (value) { doc.calculate = value; }
+});
+var __doc_unsupported = [
+  "saveAs", "importAnFDF", "importAnXFDF", "importXFAData", "importTextData",
+  "importDataObject", "getDataObjectContents", "openDataObject",
+  "exportAsFDF", "exportAsFDFStr", "exportAsXFDF", "exportAsXFDFStr", "exportAsText",
+  "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
+  "addWatermarkFromFile", "addWatermarkFromText", "addWeblinks", "importIcon",
+  "getIcon", "getSound", "importSound", "getTemplate", "getPrintParams", "setPageBoxes"
+];
+for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
+  doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
+}
 var util = {
   MILLISECONDS_IN_DAY: 86400000,
   MILLISECONDS_IN_WEEK: 604800000,

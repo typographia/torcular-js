@@ -1154,6 +1154,179 @@ event.value = info + "||" + helpers + "||" + doc.dirty + ":" + timer;
     }
 
     #[test]
+    fn field_display_flags_aliases_rotation_and_widget_delegates() {
+        use crate::{FieldEntry, FieldWidget};
+        let event = FieldEvent::new("total", JsValue::Null);
+        let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
+            .with_max_len(5)
+            .with_annotation_flags(4)
+            .with_widgets(vec![FieldWidget::new()
+                .with_page(Some(0))
+                .with_rect([10.0, 20.0, 30.0, 40.0])])];
+        let script = r#"
+var note = getField("note");
+var widget = note.getWidget(0);
+var initial = [note.display, note.hidden, note.print, note.charLimit, note.maxLength,
+  note.rotation, widget.viewRect.join(":")].join(",");
+note.display = display.hidden;
+var hidden = [note.display, note.hidden, note.print].join(",");
+note.display = display.noPrint;
+var noPrint = [note.display, note.hidden, note.print].join(",");
+note.display = display.noView;
+var noView = [note.display, note.hidden, note.print].join(",");
+note.hidden = true;
+var hiddenAgain = [note.display, note.hidden, note.print].join(",");
+note.print = true;
+var printable = [note.display, note.hidden, note.print].join(",");
+note.display = display.visible;
+note.maxLength = 7;
+note.rotation = 450;
+note.bgColor = ["RGB", 0.1, 0.2, 0.3];
+note.fgColor = ["G", 0.4];
+widget.print = false;
+var afterWidget = [note.display, widget.display, widget.hidden, note.print].join(",");
+widget.readonly = true;
+widget.required = true;
+widget.bgColor = ["G", 0.5];
+widget.fgColor = ["RGB", 1, 0, 0];
+widget.setFocus();
+event.value = [initial, hidden, noPrint, noView, hiddenAgain, printable,
+  note.maxLength, note.rotation, widget.viewRect.join(":"), widget.readonly,
+  widget.required, afterWidget, note.bgColor.join(":"), note.fgColor.join(":"),
+  widget.bgColor.join(":"), widget.fgColor.join(":")].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("0,false,true,5,5,0,10:20:30:40|1,true,false|2,false,false|3,true,true|1,true,false|3,true,true|7|90|10:20:30:40|true|true|2,2,false,false|0.1:0.2:0.3|0.4|0.5|1:0:0")
+        );
+        let mutation = result.mutations.iter().find(|m| m.name == "note").unwrap();
+        assert_eq!(mutation.annotation_flags, Some(0));
+        assert_eq!(mutation.flags, Some(3));
+        assert_eq!(mutation.max_len, Some(7));
+        assert_eq!(mutation.fill_color, Some(vec![0.1, 0.2, 0.3]));
+        assert_eq!(mutation.text_color, Some(vec![0.4]));
+        assert_eq!(mutation.widgets[0].rotation, Some(90));
+        assert_eq!(mutation.widgets[0].background, Some(vec![0.5]));
+        assert_eq!(mutation.widgets[0].color, Some(vec![1.0, 0.0, 0.0]));
+        assert!(result
+            .effects
+            .iter()
+            .any(|effect| effect.kind == "focus" && effect.target.as_deref() == Some("note")));
+    }
+
+    #[test]
+    fn doc_page_words_ocgs_app_constants_and_explicit_unsupported() {
+        use crate::{OcgInfo, PageText, PageWord};
+        let event = FieldEvent::new("out", JsValue::Null)
+            .with_page_text(vec![PageText {
+                words: vec![
+                    PageWord {
+                        text: "Hello".to_string(),
+                        quads: vec![[1.0, 2.0, 3.0, 2.0, 1.0, 4.0, 3.0, 4.0]],
+                    },
+                    PageWord {
+                        text: "world".to_string(),
+                        quads: vec![[5.0, 6.0, 7.0, 6.0, 5.0, 8.0, 7.0, 8.0]],
+                    },
+                ],
+            }])
+            .with_ocgs(vec![
+                OcgInfo {
+                    name: "Layer A".to_string(),
+                    state: true,
+                },
+                OcgInfo {
+                    name: "Layer B".to_string(),
+                    state: false,
+                },
+            ]);
+        let script = r#"
+var before = [doc.getPageNumWords(0), doc.getPageNthWord(0, 0),
+  doc.getPageNthWord(0, 1), doc.getPageNthWord(0, 2),
+  doc.getPageNthWordQuads(0, 0).length,
+  doc.getPageNthWordQuads(0, 0)[0].join(":"),
+  doc.getPageNthWordQuads(0, 9).length].join(",");
+var ocgs = doc.getOCGs();
+var ocgText = ocgs.map(function (o) { return o.name + "=" + o.state; }).join(",");
+var byName = doc.getOCGByName("Layer B");
+var readOnly = false;
+try { byName.state = true; } catch (e) { readOnly = true; }
+var missing = doc.getOCGByName("Nope") === null;
+var unsupported = [];
+["importAnFDF", "saveAs", "getDataObjectContents"].forEach(function (name) {
+  try { doc[name](); } catch (e) { unsupported.push(e.message); }
+});
+var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {
+  return message.indexOf("not supported") !== -1;
+});
+var appOpenDoc = false;
+try { app.openDoc("x.pdf"); } catch (e) {
+  appOpenDoc = e.message.indexOf("not supported") !== -1;
+}
+var appChecks = [app.plugins.length, app.numPlugins, app.getNthPlugInName(0) === null,
+  app.viewerVariation, app.activeDocs.length === 1, app.activeDocs[0] === doc,
+  display.hidden, display.noPrint, display.noView, font.Helv, appOpenDoc].join(",");
+doc.mailForm({ cTo: "a@b.test", cSubject: "Sub" });
+doc.gotoNamedDest("Here");
+doc.calculate = false;
+var calc = app.calculate;
+app.calculate = true;
+event.value = [before, ocgText, byName.name, byName.state, readOnly, missing,
+  unsupportedOk, appChecks, calc, doc.calculate].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("2,Hello,world,,1,1:2:3:2:1:4:3:4,0|Layer A=true,Layer B=false|Layer B|false|true|true|true|0,0,true,Full,true,true,1,2,3,Helvetica,true|false|true")
+        );
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "mailForm"
+                && effect.target.as_deref() == Some("a@b.test")
+                && effect.detail.as_deref() == Some("Sub")
+        }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "gotoNamedDest" && effect.target.as_deref() == Some("Here")
+        }));
+    }
+
+    #[test]
+    fn doc_context_absent_reports_explicit_unsupported_errors() {
+        let event = FieldEvent::new("out", JsValue::Null);
+        let script = r#"
+var messages = [];
+try { doc.getPageNumWords(0); } catch (error) { messages.push(error.message); }
+try { doc.getOCGs(); } catch (error) { messages.push(error.message); }
+event.value = messages.join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        let value = result.value_string().unwrap_or_default();
+        assert!(value.contains("page text is unavailable"), "{value}");
+        assert!(value.contains("OCG data is unavailable"), "{value}");
+    }
+
+    #[test]
     fn remaining_form_helpers_cover_extract_email_match_and_special() {
         let event = FieldEvent::new("p", JsValue::String("1234567890".to_string()));
         let result = crate::run_action(

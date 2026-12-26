@@ -347,6 +347,12 @@ pub struct FieldEvent {
     pub rich_value: Vec<String>,
     /// Document metadata visible through `doc` / `doc.info`.
     pub document: DocumentMeta,
+    /// Page word context for `doc.getPageNumWords` / `getPageNthWord` /
+    /// `getPageNthWordQuads`; `None` makes those methods fail explicitly.
+    pub pages: Option<Vec<PageText>>,
+    /// Optional-content-group context for `doc.getOCGs` / `doc.getOCGByName`;
+    /// `None` makes those methods fail explicitly.
+    pub ocgs: Option<Vec<OcgInfo>>,
 }
 
 impl FieldEvent {
@@ -369,6 +375,8 @@ impl FieldEvent {
             rich_change_ex: Vec::new(),
             rich_value: Vec::new(),
             document: DocumentMeta::default(),
+            pages: None,
+            ocgs: None,
         }
     }
 
@@ -459,6 +467,37 @@ impl FieldEvent {
         self.document = document;
         self
     }
+
+    pub fn with_page_text(mut self, pages: Vec<PageText>) -> Self {
+        self.pages = Some(pages);
+        self
+    }
+
+    pub fn with_ocgs(mut self, ocgs: Vec<OcgInfo>) -> Self {
+        self.ocgs = Some(ocgs);
+        self
+    }
+}
+
+/// One extracted page word and the quadrilaterals covering it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageWord {
+    pub text: String,
+    /// Quadrilaterals in PDF user space, each `[x1, y1, x2, y2, x3, y3, x4, y4]`.
+    pub quads: Vec<[f64; 8]>,
+}
+
+/// Word context for one zero-based page.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PageText {
+    pub words: Vec<PageWord>,
+}
+
+/// One optional-content group visible through `doc.getOCGs`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OcgInfo {
+    pub name: String,
+    pub state: bool,
 }
 
 /// One widget control of a form field, for `field.getWidget(n)`.
@@ -564,6 +603,8 @@ pub struct FieldEntry {
     pub default_appearance: Option<String>,
     /// Widget controls in field order.
     pub widgets: Vec<FieldWidget>,
+    /// Annotation `/F` flags backing `field.display` / `hidden` / `print`.
+    pub annotation_flags: Option<u32>,
 }
 
 impl FieldEntry {
@@ -586,6 +627,7 @@ impl FieldEntry {
             alignment: None,
             default_appearance: None,
             widgets: Vec::new(),
+            annotation_flags: None,
         }
     }
 
@@ -668,6 +710,11 @@ impl FieldEntry {
 
     pub fn with_widgets(mut self, widgets: Vec<FieldWidget>) -> Self {
         self.widgets = widgets;
+        self
+    }
+
+    pub fn with_annotation_flags(mut self, flags: u32) -> Self {
+        self.annotation_flags = Some(flags);
         self
     }
 }
@@ -948,6 +995,13 @@ fn action_program_inner(
             program.push_str(&JsValue::String(appearance.clone()).js_literal());
             program.push_str(";\n");
         }
+        if let Some(annotation_flags) = field.annotation_flags {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].annotation_flags = ");
+            program.push_str(&annotation_flags.to_string());
+            program.push_str(";\n");
+        }
         if !field.widgets.is_empty() {
             program.push_str("__fields[");
             program.push_str(&name);
@@ -1057,6 +1111,16 @@ fn action_program_inner(
     } else {
         "false"
     });
+    program.push_str(";\nvar __page_text = ");
+    match &event.pages {
+        Some(pages) => program.push_str(&js_page_text_literal(pages)),
+        None => program.push_str("null"),
+    }
+    program.push_str(";\nvar __ocgs = ");
+    match &event.ocgs {
+        Some(ocgs) => program.push_str(&js_ocgs_literal(ocgs)),
+        None => program.push_str("null"),
+    }
     program.push_str(";\n");
     program.push_str(crate::runtime_js::RUNTIME_JS);
 
@@ -1164,6 +1228,57 @@ fn js_string_array(values: &[String]) -> String {
             out.push_str(", ");
         }
         out.push_str(&JsValue::String(value.clone()).js_literal());
+    }
+    out.push(']');
+    out
+}
+
+fn js_page_text_literal(pages: &[PageText]) -> String {
+    let mut out = String::from("[");
+    for (page_index, page) in pages.iter().enumerate() {
+        if page_index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str("{ words: [");
+        for (word_index, word) in page.words.iter().enumerate() {
+            if word_index > 0 {
+                out.push_str(", ");
+            }
+            out.push_str("{ text: ");
+            out.push_str(&JsValue::String(word.text.clone()).js_literal());
+            out.push_str(", quads: [");
+            for (quad_index, quad) in word.quads.iter().enumerate() {
+                if quad_index > 0 {
+                    out.push_str(", ");
+                }
+                out.push('[');
+                for (component_index, component) in quad.iter().enumerate() {
+                    if component_index > 0 {
+                        out.push_str(", ");
+                    }
+                    out.push_str(&JsValue::Number(*component).js_literal());
+                }
+                out.push(']');
+            }
+            out.push_str("] }");
+        }
+        out.push_str("] }");
+    }
+    out.push(']');
+    out
+}
+
+fn js_ocgs_literal(ocgs: &[OcgInfo]) -> String {
+    let mut out = String::from("[");
+    for (index, ocg) in ocgs.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str("{ name: ");
+        out.push_str(&JsValue::String(ocg.name.clone()).js_literal());
+        out.push_str(", state: ");
+        out.push_str(if ocg.state { "true" } else { "false" });
+        out.push_str(" }");
     }
     out.push(']');
     out
@@ -1883,6 +1998,56 @@ mod tests {
                 detail: None,
             }]
         );
+    }
+
+    #[test]
+    fn action_program_serializes_page_words_ocgs_and_annotation_flags() {
+        use crate::{OcgInfo, PageText, PageWord};
+        let event = FieldEvent::new("note", JsValue::String("x".to_string()))
+            .with_page_text(vec![PageText {
+                words: vec![PageWord {
+                    text: "Hello".to_string(),
+                    quads: vec![[1.0, 2.0, 3.0, 2.0, 1.0, 4.0, 3.0, 4.0]],
+                }],
+            }])
+            .with_ocgs(vec![
+                OcgInfo {
+                    name: "Layer A".to_string(),
+                    state: true,
+                },
+                OcgInfo {
+                    name: "Layer B".to_string(),
+                    state: false,
+                },
+            ]);
+        let fields =
+            [FieldEntry::new("note", JsValue::String("x".to_string())).with_annotation_flags(4)];
+        let code = action_program(
+            ActionKind::Calculate,
+            &event,
+            "doc.getPageNumWords(0); doc.getOCGs();",
+            &fields,
+        )
+        .unwrap();
+        assert!(
+            code.contains("__fields[\"note\"].annotation_flags = 4;"),
+            "{code}"
+        );
+        assert!(
+            code.contains(
+                "var __page_text = [{ words: [{ text: \"Hello\", quads: [[1, 2, 3, 2, 1, 4, 3, 4]] }] }];"
+            ),
+            "{code}"
+        );
+        assert!(
+            code.contains(
+                "var __ocgs = [{ name: \"Layer A\", state: true }, { name: \"Layer B\", state: false }];"
+            ),
+            "{code}"
+        );
+        assert!(code.contains("var __ANNOTATION_NOVIEW = 32;"), "{code}");
+        assert!(code.contains("var display = {"), "{code}");
+        assert!(code.contains("var font = {"), "{code}");
     }
 
     #[test]

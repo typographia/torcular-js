@@ -147,6 +147,9 @@ pub struct FieldMutation {
     pub name: String,
     /// `/Ff` field flags; `None` leaves them unchanged.
     pub flags: Option<u32>,
+    /// Annotation `/F` flags (visibility, printing, NoView); `None` leaves
+    /// them unchanged.
+    pub annotation_flags: Option<u32>,
     /// `/MaxLen`; `Some(0)` removes the limit.
     pub max_len: Option<usize>,
     /// `/Q` text alignment (0 left, 1 centre, 2 right).
@@ -206,6 +209,9 @@ impl FieldMutation {
         }
         if other.flags.is_some() {
             self.flags = other.flags;
+        }
+        if other.annotation_flags.is_some() {
+            self.annotation_flags = other.annotation_flags;
         }
         if other.max_len.is_some() {
             self.max_len = other.max_len;
@@ -721,6 +727,10 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
         .get("flags")
         .and_then(json_u64)
         .and_then(|flags| u32::try_from(flags).ok());
+    mutation.annotation_flags = object
+        .get("annotation_flags")
+        .and_then(json_u64)
+        .and_then(|flags| u32::try_from(flags).ok());
     mutation.max_len = object
         .get("max_len")
         .and_then(json_u64)
@@ -877,6 +887,28 @@ mod tests {
         assert_eq!(base.widgets.len(), 1);
         assert_eq!(base.widgets[0].caption.as_deref(), Some("Old"));
         assert_eq!(base.widgets[0].color, Some(vec![1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn envelope_parses_and_merges_annotation_flags() {
+        let event = FieldEvent::new("f", JsValue::String("x".to_string()));
+        let mut provider = CallbackProvider::new(|_request: &JsRequest<'_>| {
+            Ok(JsValue::String(
+                r#"TJS1:{"rc":true,"value":"x","updates":[],"alerts":[],"mutations":[
+                    {"name":"f","annotation_flags":34}
+                ]}"#
+                .to_string(),
+            ))
+        });
+        let result =
+            crate::run_action(&mut provider, ActionKind::Validate, &event, "", &[]).unwrap();
+        assert_eq!(result.mutations[0].annotation_flags, Some(34));
+        let mut base = FieldMutation::new("f");
+        base.annotation_flags = Some(4);
+        let mut later = FieldMutation::new("f");
+        later.annotation_flags = Some(36);
+        base.merge(&later);
+        assert_eq!(base.annotation_flags, Some(36));
     }
 
     #[test]
