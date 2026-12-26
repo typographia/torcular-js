@@ -696,6 +696,28 @@ function __fieldObject(name) {
       return name === __current_name ? __current_type : __typeOfKind(entry.kind);
     }
   });
+  function __defineFieldKindBool(prop, predicate) {
+    Object.defineProperty(object, prop, {
+      enumerable: true,
+      get: function () { return !!predicate(entry); }
+    });
+  }
+  __defineFieldKindBool("isText", function (entry) { return entry.kind === "text"; });
+  __defineFieldKindBool("isButton", function (entry) {
+    return entry.kind === "button" || entry.kind === "pushbutton";
+  });
+  __defineFieldKindBool("isPushButton", function (entry) {
+    return entry.kind === "pushbutton" || __entryFlag(entry, 16);
+  });
+  __defineFieldKindBool("isRadioButton", function (entry) {
+    return entry.kind === "button" && __entryFlag(entry, 15) && !__entryFlag(entry, 16);
+  });
+  __defineFieldKindBool("isCheckBox", function (entry) {
+    return entry.kind === "button" && !__entryFlag(entry, 15) && !__entryFlag(entry, 16);
+  });
+  __defineFieldKindBool("isCombo", function (entry) { return entry.kind === "combobox"; });
+  __defineFieldKindBool("isListBox", function (entry) { return entry.kind === "listbox"; });
+  __defineFieldKindBool("isSignature", function (entry) { return entry.kind === "signature"; });
   Object.defineProperty(object, "value", {
     enumerable: true,
     get: function () { return __fieldValue(entry); },
@@ -1346,6 +1368,14 @@ function __fieldObject(name) {
     });
     __defineWidgetDelegate("readonly");
     __defineWidgetDelegate("required");
+    __defineWidgetDelegate("isText");
+    __defineWidgetDelegate("isButton");
+    __defineWidgetDelegate("isPushButton");
+    __defineWidgetDelegate("isRadioButton");
+    __defineWidgetDelegate("isCheckBox");
+    __defineWidgetDelegate("isCombo");
+    __defineWidgetDelegate("isListBox");
+    __defineWidgetDelegate("isSignature");
     Object.defineProperty(widget, "exportValue", {
       enumerable: true,
       get: function () {

@@ -867,6 +867,50 @@ event.value = [names, fields, pageInfo, resolved, resetA, resetB, timer, cleared
     }
 
     #[test]
+    fn field_kind_predicates_follow_field_kind_and_flags() {
+        use crate::{FieldEntry, FieldKind, FieldWidget};
+        let event = FieldEvent::new("check", JsValue::String("Off".to_string()));
+        let fields = [
+            FieldEntry::new("check", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button)
+                .with_widgets(vec![FieldWidget::new()]),
+            FieldEntry::new("radio", JsValue::String("A".to_string()))
+                .with_kind(FieldKind::Button)
+                .with_flags(1 << 15),
+            FieldEntry::new("push", JsValue::String("".to_string())).with_kind(FieldKind::PushButton),
+            FieldEntry::new("combo", JsValue::String("a".to_string())).with_kind(FieldKind::ComboBox),
+            FieldEntry::new("list", JsValue::String("a".to_string())).with_kind(FieldKind::ListBox),
+            FieldEntry::new("text", JsValue::String("a".to_string())).with_kind(FieldKind::Text),
+            FieldEntry::new("sig", JsValue::String("".to_string())).with_kind(FieldKind::Signature),
+        ];
+        let script = r#"
+var names = ["check", "radio", "push", "combo", "list", "text", "sig"];
+var out = [];
+for (var i = 0; i < names.length; i++) {
+  var f = getField(names[i]);
+  var bits = [f.isText, f.isButton, f.isPushButton, f.isRadioButton, f.isCheckBox, f.isCombo, f.isListBox, f.isSignature];
+  var text = "";
+  for (var b = 0; b < bits.length; b++) { text += bits[b] ? "1" : "0"; }
+  out.push(text);
+}
+out.push(getField("check").getWidget(0).isCheckBox ? "1" : "0");
+event.value = out.join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("01001000|01010000|01100000|00000100|00000010|10000000|00000001|1")
+        );
+    }
+
+    #[test]
     fn field_widget_export_and_rich_properties_mutate_live_objects() {
         use crate::{DocumentMeta, FieldWidget};
         let event = FieldEvent::new("total", JsValue::Null).with_document(DocumentMeta::default());
