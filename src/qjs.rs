@@ -1190,6 +1190,13 @@ doc.addWatermarkFromFile({ cDIPath: "/tmp/watermark.pdf" });
 doc.addWatermarkFromText({ cText: "Draft" });
 doc.importIcon({}, "/tmp/icon.png");
 doc.importDataObject("data", "/tmp/data.bin");
+doc.getIcon({ cName: "icon1" });
+doc.getSound({ cName: "sound1" });
+doc.importSound({ cName: "sound1" }, "/tmp/sound.wav");
+doc.getTemplate();
+doc.addWeblinks({ cPath: "/tmp/links" });
+app.openDoc("/tmp/other.pdf");
+app.newDoc();
 var contents = doc.getDataObjectContents("data");
 app.browseForDoc({ bSave: false }, false);
 app.openFDF("/tmp/in.fdf");
@@ -1226,6 +1233,13 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("addWatermarkFromText", Some("Draft")),
                 ("importIcon", Some("/tmp/icon.png")),
                 ("importDataObject", Some("/tmp/data.bin")),
+                ("getIcon", Some("icon1")),
+                ("getSound", Some("sound1")),
+                ("importSound", Some("/tmp/sound.wav")),
+                ("getTemplate", None),
+                ("addWeblinks", Some("/tmp/links")),
+                ("openDoc", Some("/tmp/other.pdf")),
+                ("newDoc", None),
                 ("getDataObjectContents", Some("data")),
                 ("browseForDoc", None),
                 ("openFDF", Some("/tmp/in.fdf")),
@@ -1570,19 +1584,15 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["extractPages", "getTemplate", "setPageBoxes"].forEach(function (name) {
+["extractPages", "deletePages", "setPageBoxes"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {
   return message.indexOf("not supported") !== -1;
 });
-var appOpenDoc = false;
-try { app.openDoc("x.pdf"); } catch (e) {
-  appOpenDoc = e.message.indexOf("not supported") !== -1;
-}
 var appChecks = [app.plugins.length, app.numPlugins, app.getNthPlugInName(0) === null,
   app.viewerVariation, app.activeDocs.length === 1, app.activeDocs[0] === doc,
-  display.hidden, display.noPrint, display.noView, font.Helv, appOpenDoc].join(",");
+  display.hidden, display.noPrint, display.noView, font.Helv].join(",");
 doc.mailForm({ cTo: "a@b.test", cSubject: "Sub" });
 doc.gotoNamedDest("Here");
 doc.calculate = false;
@@ -1601,7 +1611,7 @@ event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2,Hello,world,,1,1:2:3:2:1:4:3:4,0|Layer A=true,Layer B=false|Layer B|false|true|true|true|0,0,true,Full,true,true,1,2,3,Helvetica,true|false|true")
+            Some("2,Hello,world,,1,1:2:3:2:1:4:3:4,0|Layer A=true,Layer B=false|Layer B|false|true|true|true|0,0,true,Full,true,true,1,2,3,Helvetica|false|true")
         );
         assert_eq!(
             result.ocg_mutations,

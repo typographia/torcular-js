@@ -1683,8 +1683,14 @@ var app = {
     if (!isFinite(position) || position < 0 || position >= __app_plugins.length) { return null; }
     return String(__app_plugins[position]);
   },
-  openDoc: __unsupported("app.openDoc"),
-  newDoc: __unsupported("app.newDoc"),
+  openDoc: function (cPath) {
+    __recordEffect("openDoc", cPath === undefined ? null : cPath, null);
+    return null;
+  },
+  newDoc: function () {
+    __recordEffect("newDoc", null, null);
+    return null;
+  },
   browseForDoc: function (oParams, bSave) {
     __recordEffect("browseForDoc", null, bSave ? "save" : "open");
     return null;
@@ -2003,6 +2009,28 @@ var doc = {
     __recordEffect("importIcon", cPath === undefined ? null : cPath, null);
     return false;
   },
+  getIcon: function (oIcon) {
+    __recordEffect("getIcon", oIcon && typeof oIcon === "object" ? (oIcon.cName || null) : null, null);
+    return null;
+  },
+  getSound: function (oIcon) {
+    __recordEffect("getSound", oIcon && typeof oIcon === "object" ? (oIcon.cName || null) : null, null);
+    return null;
+  },
+  importSound: function (oIcon, cPath) {
+    __recordEffect("importSound", cPath === undefined ? null : cPath,
+      oIcon && typeof oIcon === "object" ? (oIcon.cName || null) : null);
+    return false;
+  },
+  getTemplate: function () {
+    __recordEffect("getTemplate", null, null);
+    return null;
+  },
+  addWeblinks: function (oParams) {
+    __recordEffect("addWeblinks",
+      oParams && typeof oParams === "object" ? (oParams.cPath || null) : null, null);
+    return false;
+  },
   importDataObject: function (cName, cPath) {
     __recordEffect("importDataObject", cPath === undefined ? null : cPath,
       cName === undefined ? null : String(cName));
@@ -2126,7 +2154,7 @@ Object.defineProperty(app, "calculate", {
 });
 var __doc_unsupported = [
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
-  "addWeblinks", "getIcon", "getSound", "importSound", "getTemplate", "setPageBoxes"
+  "setPageBoxes"
 ];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
