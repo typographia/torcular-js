@@ -1884,7 +1884,6 @@ Object.defineProperty(__doc_info, "authors", {
 var doc = {
   numFields: __field_names.length,
   numPages: __num_pages,
-  pageNum: __current_page,
   title: __doc_meta.title,
   author: __doc_meta.author,
   subject: __doc_meta.subject,
@@ -2463,6 +2462,18 @@ Object.defineProperty(doc, "dirty", {
   enumerable: true,
   get: function () { return __doc_dirty; },
   set: function (value) { __doc_dirty = !!value; }
+});
+Object.defineProperty(doc, "pageNum", {
+  enumerable: true,
+  get: function () { return __current_page; },
+  set: function (value) {
+    var page = Number(value);
+    if (!isFinite(page) || Math.floor(page) !== page || page < 0 || page >= __num_pages) {
+      throw new Error("Invalid page number for doc.pageNum");
+    }
+    __current_page = page;
+    __recordEffect("pageNum", String(page), null);
+  }
 });
 Object.defineProperty(doc, "calculate", {
   enumerable: true,

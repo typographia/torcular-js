@@ -1686,6 +1686,11 @@ fn action_program_inner(
     program.push_str("page.numPages = __num_pages;\n");
     program.push_str("page.getPageNum = doc.getPageNum;\n");
     program.push_str("page.getPageCount = doc.getPageCount;\n");
+    program.push_str("page.rotation = doc.getPageRotation(page.pageNum);\n");
+    program.push_str("page.getAnnots = doc.getAnnots;\n");
+    program.push_str("page.getPageBox = doc.getPageBox;\n");
+    program.push_str("page.getPageBoxes = doc.getPageBoxes;\n");
+    program.push_str("page.getPageLabel = doc.getPageLabel;\n");
     program.push_str("page.doc = doc;\n");
     if matches!(kind, ActionKind::OpenAction | ActionKind::DocumentEvent) {
         program.push_str("event.target = doc;\nevent.source = doc;\nvar __this = doc;\n");

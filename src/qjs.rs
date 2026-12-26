@@ -843,7 +843,7 @@ event.value = [names, fields, pageInfo, resolved, resetA, resetB, timer, cleared
             ActionKind::PageOpen,
             "PageOpen",
             Some(1),
-            "event.value = [event.name, event.type, page.pageNum, doc.getPageNum(), event.target === page, page.getField(\"a\").value].join(\":\"); getField(\"a\").value = \"page\";",
+            "event.value = [event.name, event.type, page.pageNum, doc.getPageNum(), event.target === page, page.getField(\"a\").value].join(\":\"); getField(\"a\").value = \"page\"; doc.pageNum = 0;",
             &fields,
         )
         .unwrap();
@@ -852,6 +852,10 @@ event.value = [names, fields, pageInfo, resolved, resetA, resetB, timer, cleared
             Some("PageOpen:Page:1:2:true:1")
         );
         assert_eq!(result.update_string("a").as_deref(), Some("page"));
+        assert!(result
+            .effects
+            .iter()
+            .any(|effect| effect.kind == "pageNum" && effect.target.as_deref() == Some("0")));
 
         let result = crate::run_document_action(
             &mut QjsProvider::new().unwrap(),
