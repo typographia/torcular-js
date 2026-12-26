@@ -655,6 +655,13 @@ function __fieldObject(name) {
     getField: getField,
     resolveNode: function () { return {}; }
   };
+  Object.defineProperty(object, "page", {
+    enumerable: true,
+    get: function () {
+      return entry.page === undefined || entry.page === null ? 0 : Number(entry.page);
+    },
+    set: function () { throw new Error("field.page is read-only"); }
+  });
   Object.defineProperty(object, "type", {
     enumerable: true,
     get: function () {

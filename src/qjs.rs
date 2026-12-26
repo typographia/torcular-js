@@ -431,13 +431,14 @@ mod tests {
                 .with_read_only(true),
             FieldEntry::new("b", JsValue::String("3".to_string()))
                 .with_kind(FieldKind::ComboBox)
+                .with_page(Some(1))
                 .with_required(true),
         ];
         let script = r#"
 var a = this.getField("a");
 var b = doc.getField("b");
 var metadata = b.kind === "combobox" && b.type === "combobox" && a.readonly === true &&
-  b.required === true && a.type === "text" &&
+  b.required === true && a.type === "text" && a.page === 0 && b.page === 1 &&
   doc.getFieldNames().join(",") === "a,b" && this.name === "total";
 a.value = 10;
 b.value = "7";
