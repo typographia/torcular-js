@@ -155,6 +155,13 @@ impl WidgetMutation {
     }
 }
 
+/// One `/AA` additional-action script attached to a field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldActionEdit {
+    pub trigger: String,
+    pub script: String,
+}
+
 /// One field's persisted property mutations.  Every field is optional so a
 /// later action can overwrite just the properties it touched.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -206,6 +213,8 @@ pub struct FieldMutation {
     pub icons: Vec<FaceText>,
     /// Embedded button icon artwork per face; overrides `/MK` icon names.
     pub icon_artworks: Vec<IconArtwork>,
+    /// Additional-action scripts written through `field.setAction`.
+    pub actions: Vec<FieldActionEdit>,
     pub widgets: Vec<WidgetMutation>,
 }
 
@@ -293,6 +302,7 @@ impl FieldMutation {
         if other.export_values.is_some() {
             self.export_values = other.export_values.clone();
         }
+        self.actions.extend(other.actions.iter().cloned());
         for face in &other.captions {
             self.captions.retain(|existing| existing.face != face.face);
             self.captions.push(face.clone());
@@ -844,6 +854,23 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
         }
     }
     mutation.icon_artworks = icon_artworks;
+    if let Some(actions) = object.get("actions").and_then(serde_json::Value::as_array) {
+        for action in actions {
+            let Some(entry) = action.as_object() else {
+                continue;
+            };
+            let Some(trigger) = entry.get("trigger").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(script) = entry.get("script").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            mutation.actions.push(FieldActionEdit {
+                trigger: trigger.to_string(),
+                script: script.to_string(),
+            });
+        }
+    }
     mutation.widgets = object
         .get("widgets")
         .and_then(serde_json::Value::as_array)

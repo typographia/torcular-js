@@ -1474,6 +1474,9 @@ function __fieldObject(name) {
     if (!entry.actions) { entry.actions = Object.create(null); }
     if (!entry.actions[cTrigger]) { entry.actions[cTrigger] = []; }
     entry.actions[cTrigger].push(cScript);
+    var mutation = __fieldMutation(name);
+    if (!Array.isArray(mutation.actions)) { mutation.actions = []; }
+    mutation.actions.push({ trigger: cTrigger, script: cScript });
   };
   object.setFocus = function () { __recordEffect("focus", name, null); };
   object.browseForFileToSubmit = function () { __recordEffect("browseForFile", name, null); };

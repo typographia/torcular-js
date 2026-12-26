@@ -1250,6 +1250,31 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
     }
 
     #[test]
+    fn field_set_action_records_action_mutations() {
+        let event = FieldEvent::new("note", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("note", JsValue::String("x".to_string()))];
+        let script = r#"
+var note = getField("note");
+note.setAction("Keystroke", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);");
+note.setAction("Validate", "event.rc = true;");
+event.value = "ok";
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("ok"));
+        assert_eq!(result.mutations[0].actions.len(), 2);
+        assert_eq!(result.mutations[0].actions[0].trigger, "Keystroke");
+        assert_eq!(result.mutations[0].actions[1].trigger, "Validate");
+        assert_eq!(result.mutations[0].actions[1].script, "event.rc = true;");
+    }
+
+    #[test]
     fn doc_set_page_boxes_normalizes_and_records_edits() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
