@@ -534,6 +534,21 @@ pub struct AnnotInfo {
     pub quad_points: Vec<[f64; 2]>,
 }
 
+/// Signature metadata exposed by `field.signatureInfo`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SignatureInfo {
+    pub signed: bool,
+    pub filter: Option<String>,
+    pub sub_filter: Option<String>,
+    pub signer_name: Option<String>,
+    pub signing_time: Option<String>,
+    pub reason: Option<String>,
+    pub location: Option<String>,
+    pub contact_info: Option<String>,
+    pub byte_range: Vec<i64>,
+    pub contents_len: usize,
+}
+
 /// One optional-content group visible through `doc.getOCGs`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OcgInfo {
@@ -722,6 +737,8 @@ pub struct FieldEntry {
     pub annotation_flags: Option<u32>,
     /// Initial `/AA` actions `(trigger, script)` in semantic order.
     pub actions: Vec<(String, String)>,
+    /// Signature dictionary metadata for signature fields.
+    pub signature: Option<SignatureInfo>,
 }
 
 impl FieldEntry {
@@ -754,7 +771,13 @@ impl FieldEntry {
             widgets: Vec::new(),
             annotation_flags: None,
             actions: Vec::new(),
+            signature: None,
         }
+    }
+
+    pub fn with_signature(mut self, signature: SignatureInfo) -> Self {
+        self.signature = Some(signature);
+        self
     }
 
     pub fn with_action(mut self, trigger: impl Into<String>, script: impl Into<String>) -> Self {
@@ -1284,6 +1307,36 @@ fn action_program_inner(
             program.push_str("].annotation_flags = ");
             program.push_str(&annotation_flags.to_string());
             program.push_str(";\n");
+        }
+        if let Some(signature) = &field.signature {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].signature = { signed: ");
+            program.push_str(if signature.signed { "true" } else { "false" });
+            program.push_str(", filter: ");
+            program.push_str(&js_optional_string(signature.filter.as_deref()));
+            program.push_str(", sub_filter: ");
+            program.push_str(&js_optional_string(signature.sub_filter.as_deref()));
+            program.push_str(", signer_name: ");
+            program.push_str(&js_optional_string(signature.signer_name.as_deref()));
+            program.push_str(", signing_time: ");
+            program.push_str(&js_optional_string(signature.signing_time.as_deref()));
+            program.push_str(", reason: ");
+            program.push_str(&js_optional_string(signature.reason.as_deref()));
+            program.push_str(", location: ");
+            program.push_str(&js_optional_string(signature.location.as_deref()));
+            program.push_str(", contact_info: ");
+            program.push_str(&js_optional_string(signature.contact_info.as_deref()));
+            program.push_str(", byte_range: [");
+            for (index, value) in signature.byte_range.iter().enumerate() {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                program.push_str(&value.to_string());
+            }
+            program.push_str("], contents_len: ");
+            program.push_str(&signature.contents_len.to_string());
+            program.push_str(" };\n");
         }
         if !field.actions.is_empty() {
             program.push_str("__fields[");

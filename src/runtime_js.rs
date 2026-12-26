@@ -1558,7 +1558,29 @@ function __fieldObject(name) {
   };
   object.signatureGetModifications = __unsupported("field.signatureGetModifications");
   object.signatureGetSeedValue = __unsupported("field.signatureGetSeedValue");
-  object.signatureInfo = __unsupported("field.signatureInfo");
+  object.signatureInfo = function () {
+    if (!entry.signature) { return null; }
+    var signature = entry.signature;
+    var text = function (value) {
+      return value === null || value === undefined ? "" : String(value);
+    };
+    return {
+      signed: !!signature.signed,
+      status: signature.signed ? "unknown" : "unsigned",
+      filter: text(signature.filter),
+      subFilter: text(signature.sub_filter),
+      signer: text(signature.signer_name),
+      signerName: text(signature.signer_name),
+      name: text(signature.signer_name),
+      date: text(signature.signing_time),
+      signingTime: text(signature.signing_time),
+      reason: text(signature.reason),
+      location: text(signature.location),
+      contactInfo: text(signature.contact_info),
+      byteRange: signature.byte_range ? signature.byte_range.slice() : [],
+      contentsLength: Number(signature.contents_len) || 0
+    };
+  };
   object.signatureSetSeedValue = __unsupported("field.signatureSetSeedValue");
   object.signatureSign = __unsupported("field.signatureSign");
   object.signatureValidate = __unsupported("field.signatureValidate");

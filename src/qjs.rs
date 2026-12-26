@@ -1950,6 +1950,45 @@ event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
     }
 
     #[test]
+    fn field_signature_info_exposes_signature_dictionary_metadata() {
+        use crate::{FieldEntry, FieldKind, SignatureInfo};
+        let event = FieldEvent::new("sig", JsValue::String(String::new()));
+        let entry = FieldEntry::new("sig", JsValue::String(String::new()))
+            .with_kind(FieldKind::Signature)
+            .with_signature(SignatureInfo {
+                signed: true,
+                filter: Some("Adobe.PPKLite".to_string()),
+                sub_filter: Some("adbe.pkcs7.detached".to_string()),
+                signer_name: Some("Alice".to_string()),
+                signing_time: Some("D:20261226010203Z".to_string()),
+                reason: Some("Approved".to_string()),
+                location: Some("Hangzhou".to_string()),
+                contact_info: Some("alice@example.com".to_string()),
+                byte_range: vec![0, 100, 200, 50],
+                contents_len: 512,
+            });
+        let script = r#"
+var field = getField("sig");
+var info = field.signatureInfo();
+event.value = [info.signed, info.status, info.filter, info.subFilter, info.signer,
+  info.reason, info.location, info.contactInfo, info.byteRange.join(":"),
+  info.contentsLength].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[entry],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true|unknown|Adobe.PPKLite|adbe.pkcs7.detached|Alice|Approved|Hangzhou|alice@example.com|0:100:200:50|512")
+        );
+    }
+
+    #[test]
     fn doc_get_annots_returns_page_filtered_metadata() {
         use crate::AnnotInfo;
         let event = FieldEvent::new("out", JsValue::Null).with_annotations(vec![
