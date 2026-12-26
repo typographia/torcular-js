@@ -1478,6 +1478,19 @@ function __fieldObject(name) {
     if (!Array.isArray(mutation.actions)) { mutation.actions = []; }
     mutation.actions.push({ trigger: cTrigger, script: cScript });
   };
+  object.getAction = function (cTrigger) {
+    if (typeof cTrigger !== "string" || !entry.actions) { return ""; }
+    var scripts = entry.actions[cTrigger];
+    if (!scripts || scripts.length === 0) { return ""; }
+    return String(scripts[scripts.length - 1]);
+  };
+  object.deleteAction = function (cTrigger) {
+    if (typeof cTrigger !== "string") { return; }
+    if (entry.actions) { delete entry.actions[cTrigger]; }
+    var mutation = __fieldMutation(name);
+    if (!Array.isArray(mutation.actions)) { mutation.actions = []; }
+    mutation.actions.push({ trigger: cTrigger, script: "", remove: true });
+  };
   object.setFocus = function () { __recordEffect("focus", name, null); };
   object.browseForFileToSubmit = function () { __recordEffect("browseForFile", name, null); };
   object.getLock = function () { return undefined; };

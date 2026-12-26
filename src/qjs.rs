@@ -1257,7 +1257,9 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
 var note = getField("note");
 note.setAction("Keystroke", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);");
 note.setAction("Validate", "event.rc = true;");
-event.value = "ok";
+var beforeDelete = note.getAction("Validate");
+note.deleteAction("Validate");
+event.value = beforeDelete + ":" + note.getAction("Validate");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1267,11 +1269,16 @@ event.value = "ok";
             &fields,
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("ok"));
-        assert_eq!(result.mutations[0].actions.len(), 2);
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("event.rc = true;:")
+        );
+        assert_eq!(result.mutations[0].actions.len(), 3);
         assert_eq!(result.mutations[0].actions[0].trigger, "Keystroke");
         assert_eq!(result.mutations[0].actions[1].trigger, "Validate");
         assert_eq!(result.mutations[0].actions[1].script, "event.rc = true;");
+        assert_eq!(result.mutations[0].actions[2].trigger, "Validate");
+        assert!(result.mutations[0].actions[2].remove);
     }
 
     #[test]

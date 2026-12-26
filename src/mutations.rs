@@ -160,6 +160,7 @@ impl WidgetMutation {
 pub struct FieldActionEdit {
     pub trigger: String,
     pub script: String,
+    pub remove: bool,
 }
 
 /// One field's persisted property mutations.  Every field is optional so a
@@ -865,9 +866,14 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
             let Some(script) = entry.get("script").and_then(serde_json::Value::as_str) else {
                 continue;
             };
+            let remove = entry
+                .get("remove")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
             mutation.actions.push(FieldActionEdit {
                 trigger: trigger.to_string(),
                 script: script.to_string(),
+                remove,
             });
         }
     }
