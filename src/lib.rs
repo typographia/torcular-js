@@ -1005,6 +1005,7 @@ pub enum PageEdit {
     Delete { start: u32, end: u32 },
     Move { page: u32, new_index: u32 },
     New { page: i32, width: f64, height: f64 },
+    Rotate { start: u32, end: u32, rotation: i32 },
 }
 
 /// Result of running one field action.
@@ -2151,6 +2152,14 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                             page: entry.get("page").and_then(serde_json::Value::as_i64)? as i32,
                             width: entry.get("width").and_then(serde_json::Value::as_f64)?,
                             height: entry.get("height").and_then(serde_json::Value::as_f64)?,
+                        }),
+                        "rotate" => Some(PageEdit::Rotate {
+                            start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
+                            end: entry.get("end").and_then(serde_json::Value::as_u64)? as u32,
+                            rotation: entry
+                                .get("rotation")
+                                .and_then(serde_json::Value::as_i64)?
+                                as i32,
                         }),
                         _ => None,
                     }

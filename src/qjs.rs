@@ -1218,6 +1218,57 @@ event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
         );
     }
 
+
+    #[test]
+    fn doc_set_page_rotations_records_page_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(4);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var first = doc.setPageRotations(1, 2, 450);
+var second = doc.setPageRotations(0, 0, -90);
+var third = doc.setPageRotations({ nStart: 3, nEnd: 3, nRot: 180 });
+var invalidRotation = doc.setPageRotations(0, 1, 45);
+var invalidRange = doc.setPageRotations(2, 1, 90);
+var outOfRange = doc.setPageRotations(0, 4, 90);
+var observedPage1 = doc.getPageRotation(1);
+var observedPage0 = doc.getPageRotation(0);
+event.value = [first, second, third, invalidRotation, invalidRange, outOfRange,
+  observedPage1, observedPage0].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,true,false,false,false,90,270")
+        );
+        assert_eq!(
+            result.page_edits,
+            vec![
+                crate::PageEdit::Rotate {
+                    start: 1,
+                    end: 2,
+                    rotation: 90
+                },
+                crate::PageEdit::Rotate {
+                    start: 0,
+                    end: 0,
+                    rotation: 270
+                },
+                crate::PageEdit::Rotate {
+                    start: 3,
+                    end: 3,
+                    rotation: 180
+                },
+            ]
+        );
+    }
+
     #[test]
     fn initial_button_captions_are_visible_on_field_and_widget() {
         use crate::{FieldEntry, FieldKind, FieldWidget};
@@ -1703,7 +1754,6 @@ event.value = values;
             "flattenPages",
             "removeDataObject",
             "setDataObjectContents",
-            "setPageRotations",
             "setPageTransitions",
             "addMenuItem",
             "addToolButton",

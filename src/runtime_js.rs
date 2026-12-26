@@ -2814,7 +2814,34 @@ var doc = {
   setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
   setPageAction: function () { __recordEffect("setPageAction", null, null); return false; },
   setPageLabels: function () { __recordEffect("setPageLabels", null, null); return false; },
-  setPageRotations: function () { __recordEffect("setPageRotations", null, null); return false; },
+  setPageRotations: function (nStart, nEnd, nRotation) {
+    if (nStart && typeof nStart === "object") {
+      var params = nStart;
+      nStart = params.nStart;
+      nEnd = params.nEnd;
+      nRotation = params.nRot !== undefined ? params.nRot : params.rotation;
+    }
+    var start = Math.floor(Number(nStart));
+    var end = Math.floor(Number(nEnd));
+    var rotation = Number(nRotation);
+    if (!isFinite(start) || !isFinite(end) || !isFinite(rotation) ||
+        Math.floor(rotation) !== rotation || rotation % 90 !== 0 ||
+        start < 0 || end < start || end >= __num_pages) {
+      return false;
+    }
+    var normalized = ((rotation % 360) + 360) % 360;
+    __page_edits.push({ op: "rotate", start: start, end: end, rotation: normalized });
+    var rotations = __doc_meta.page_rotations;
+    if (!Array.isArray(rotations)) {
+      rotations = [];
+      __doc_meta.page_rotations = rotations;
+    }
+    while (rotations.length < __num_pages) { rotations.push(0); }
+    for (var page = start; page <= end; page++) {
+      rotations[page] = normalized;
+    }
+    return true;
+  },
   setPageTabOrder: function () { __recordEffect("setPageTabOrder", null, null); return false; },
   setPageTransitions: function () { __recordEffect("setPageTransitions", null, null); return false; },
   spawnPageFromTemplate: function () {
