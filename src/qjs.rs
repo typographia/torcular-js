@@ -1054,13 +1054,15 @@ event.value = initial;
                 .with_fill_color([0.125, 0.25, 0.5])
                 .with_border_color([0.0, 0.25, 1.0])
                 .with_border_width(2.5)
-                .with_border_style("dashed")])];
+                .with_border_style("dashed")
+                .with_rotation(90)])];
         let script = r#"
 var widget = getField("note").getWidget(0);
 var initial = [widget.color.join(":"), widget.textColor.join(":"),
   widget.fillColor.join(":"), widget.backgroundColor.join(":"),
   widget.borderColor.join(":"), widget.strokeColor.join(":"),
-  widget.lineWidth, widget.borderStyle].join(",");
+  widget.lineWidth, widget.borderStyle, widget.rotation,
+  getField("note").rotation].join(",");
 widget.color = [0.5, 0.25, 0.75];
 widget.fillColor = [0.25, 0.5, 0.75];
 widget.borderColor = [0.75, 0.5, 0.25];
@@ -1078,7 +1080,7 @@ event.value = initial;
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("0.25:0.5:0.75,0.25:0.5:0.75,0.125:0.25:0.5,0.125:0.25:0.5,0:0.25:1,0:0.25:1,2.5,dashed")
+            Some("0.25:0.5:0.75,0.25:0.5:0.75,0.125:0.25:0.5,0.125:0.25:0.5,0:0.25:1,0:0.25:1,2.5,dashed,90,90")
         );
         let widget = &result.mutations[0].widgets[0];
         assert_eq!(widget.color, Some(vec![0.5, 0.25, 0.75]));
