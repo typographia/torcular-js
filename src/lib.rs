@@ -545,6 +545,9 @@ pub struct FieldWidget {
     pub rollover_caption: Option<String>,
     /// Down button caption (`/MK /AC`).
     pub down_caption: Option<String>,
+    pub icon: Option<String>,
+    pub rollover_icon: Option<String>,
+    pub down_icon: Option<String>,
 }
 
 impl FieldWidget {
@@ -1324,6 +1327,46 @@ fn action_program_inner(
                         Some(caption) => {
                             program.push_str(&JsValue::String(caption.clone()).js_literal())
                         }
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+            }
+            let icons: Vec<[Option<String>; 3]> = field
+                .widgets
+                .iter()
+                .map(|widget| {
+                    [
+                        widget.icon.clone(),
+                        widget.rollover_icon.clone(),
+                        widget.down_icon.clone(),
+                    ]
+                })
+                .collect();
+            if icons.iter().any(|faces| faces.iter().any(Option::is_some)) {
+                let first = &icons[0];
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].button_icons = [");
+                for (face, icon) in first.iter().enumerate() {
+                    if face > 0 {
+                        program.push_str(", ");
+                    }
+                    match icon {
+                        Some(icon) => program.push_str(&JsValue::String(icon.clone()).js_literal()),
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].widget_icons = [");
+                for (index, faces) in icons.iter().enumerate() {
+                    if index > 0 {
+                        program.push_str(", ");
+                    }
+                    match &faces[0] {
+                        Some(icon) => program.push_str(&JsValue::String(icon.clone()).js_literal()),
                         None => program.push_str("null"),
                     }
                 }

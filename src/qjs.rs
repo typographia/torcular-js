@@ -1222,6 +1222,9 @@ event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
         widget.caption = Some("Go".to_string());
         widget.rollover_caption = Some("Roll".to_string());
         widget.down_caption = Some("Down".to_string());
+        widget.icon = Some("Icon".to_string());
+        widget.rollover_icon = Some("IconRoll".to_string());
+        widget.down_icon = Some("IconDown".to_string());
         let fields = [FieldEntry::new("button", JsValue::String("Off".to_string()))
             .with_kind(FieldKind::Button)
             .with_widgets(vec![widget])];
@@ -1229,7 +1232,8 @@ event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
 var button = getField("button");
 var widget = button.getWidget(0);
 event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
-  button.buttonGetCaption(2), widget.caption].join("|");
+  button.buttonGetCaption(2), widget.caption, button.buttonGetIcon(0),
+  button.buttonGetIcon(1), button.buttonGetIcon(2), widget.icon].join("|");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1239,7 +1243,10 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
             &fields,
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("Go|Roll|Down|Go"));
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("Go|Roll|Down|Go|Icon|IconRoll|IconDown|Icon")
+        );
     }
 
     #[test]
