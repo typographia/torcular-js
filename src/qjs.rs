@@ -440,7 +440,7 @@ var a = this.getField("a");
 var b = doc.getField("b");
 var metadata = b.kind === "combobox" && b.type === "combobox" && a.readonly === true &&
   b.required === true && a.type === "text" && a.page === 0 && b.page === 1 &&
-  a.rect.join(":") === "10:20:30:40" && b.rect === null &&
+  a.rect.join(":") === "10:20:30:40" && b.rect === null && a.doc === doc &&
   doc.getFieldNames().join(",") === "a,b" && this.name === "total";
 a.value = 10;
 b.value = "7";

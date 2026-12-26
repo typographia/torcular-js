@@ -652,6 +652,7 @@ function __fieldObject(name) {
     page: entry.page === null || entry.page === undefined ? 0 : entry.page,
     readonly: !!entry.readonly,
     required: !!entry.required,
+    doc: doc,
     getField: getField,
     resolveNode: function () { return {}; }
   };
