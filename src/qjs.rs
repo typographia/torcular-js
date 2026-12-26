@@ -1091,6 +1091,49 @@ event.value = initial;
     }
 
     #[test]
+    fn doc_export_as_xfdf_str_serializes_current_field_values() {
+        use crate::{FieldEntry, FieldKind};
+        let event = FieldEvent::new("note", JsValue::String("x".to_string()));
+        let fields = [
+            FieldEntry::new("note", JsValue::String("a & <b>".to_string()))
+                .with_kind(FieldKind::Text),
+            FieldEntry::new("empty", JsValue::String("".to_string())),
+            FieldEntry::new("check", JsValue::String("Yes".to_string()))
+                .with_kind(FieldKind::Button),
+            FieldEntry::new("off", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button),
+            FieldEntry::new("list", JsValue::String("One".to_string()))
+                .with_kind(FieldKind::ListBox)
+                .with_flags(1 << 21)
+                .with_items(
+                    vec!["One".to_string(), "Two".to_string()],
+                    vec!["One".to_string(), "Two".to_string()],
+                )
+                .with_selected_indices(vec![0, 1]),
+        ];
+        let script = r#"
+var list = getField("list");
+list.currentValueIndices = [0, 1];
+event.value = doc.exportAsXFDFStr();
+doc.exportAsXFDF("/tmp/out.xfdf", true);
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xfdf xmlns=\"http://ns.adobe.com/xfdf/\" xml:space=\"preserve\">\n<fields>\n<field name=\"note\"><value>a &amp; &lt;b&gt;</value></field>\n<field name=\"check\"><value>Yes</value></field>\n<field name=\"list\"><value>One</value><value>Two</value></field>\n</fields>\n</xfdf>\n")
+        );
+        assert_eq!(result.effects[0].kind, "exportAsXFDF");
+        assert_eq!(result.effects[0].target.as_deref(), Some("/tmp/out.xfdf"));
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));

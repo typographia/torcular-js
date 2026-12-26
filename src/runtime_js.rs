@@ -1893,6 +1893,51 @@ var doc = {
     }
     __recordEffect("print", null, detail);
   },
+  exportAsXFDF: function (cPath, bAnnotations) {
+    __recordEffect("exportAsXFDF", cPath === undefined ? null : cPath, !!bAnnotations);
+  },
+  exportAsXFDFStr: function (bAnnotations) {
+    function escapeXml(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    var out = '<?xml version="1.0" encoding="UTF-8"?>\n<xfdf xmlns="http://ns.adobe.com/xfdf/" xml:space="preserve">\n<fields>\n';
+    for (var index = 0; index < __field_names.length; index++) {
+      var field = getField(__field_names[index]);
+      if (field === null) { continue; }
+      var values = [];
+      var value = field.value;
+      var isChoice = field.kind === "listbox" || field.kind === "combobox";
+      if (isChoice && field.numItems > 0) {
+        var indices = field.currentValueIndices;
+        if (!Array.isArray(indices)) { indices = [indices]; }
+        for (var item = 0; item < indices.length; item++) {
+          if (typeof indices[item] === "number" && indices[item] >= 0 &&
+              indices[item] < field.numItems) {
+            values.push(String(field.getItemAt(indices[item], true)));
+          }
+        }
+      } else if (field.multipleSelection && Array.isArray(value)) {
+        for (var itemIndex = 0; itemIndex < value.length; itemIndex++) {
+          if (value[itemIndex] !== null && value[itemIndex] !== undefined &&
+              String(value[itemIndex]) !== "") {
+            values.push(String(value[itemIndex]));
+          }
+        }
+      } else if (value !== null && value !== undefined && String(value) !== "" &&
+                 !(field.kind === "button" && String(value) === "Off")) {
+        values.push(String(value));
+      }
+      if (values.length === 0) { continue; }
+      out += '<field name="' + escapeXml(field.name) + '">';
+      for (var v = 0; v < values.length; v++) {
+        out += "<value>" + escapeXml(values[v]) + "</value>";
+      }
+      out += "</field>\n";
+    }
+    out += "</fields>\n</xfdf>\n";
+    return out;
+  },
   calculateNow: function () { __calculate_now = true; },
   dirty: false,
   calculate: true,
@@ -1921,7 +1966,7 @@ Object.defineProperty(app, "calculate", {
 var __doc_unsupported = [
   "saveAs", "importAnFDF", "importAnXFDF", "importXFAData", "importTextData",
   "importDataObject", "getDataObjectContents", "openDataObject",
-  "exportAsFDF", "exportAsFDFStr", "exportAsXFDF", "exportAsXFDFStr", "exportAsText",
+  "exportAsFDF", "exportAsFDFStr", "exportAsText",
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
   "addWatermarkFromFile", "addWatermarkFromText", "addWeblinks", "importIcon",
   "getIcon", "getSound", "importSound", "getTemplate", "getPrintParams", "setPageBoxes"
