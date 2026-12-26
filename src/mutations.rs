@@ -163,6 +163,23 @@ pub struct FieldActionEdit {
     pub remove: bool,
 }
 
+/// One annotation property edit requested through `Annot.setProps`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AnnotationEdit {
+    /// Zero-based page carrying the annotation.
+    pub page: u32,
+    /// Annotation object id, when the annotation is an indirect object.
+    pub id: Option<(u32, u16)>,
+    /// New `/Rect` in PDF user-space coordinates.
+    pub rect: Option<[f64; 4]>,
+    /// New `/Contents` text.
+    pub contents: Option<String>,
+    /// New `/C` colour.
+    pub color: Option<[f64; 3]>,
+    /// New annotation `/F` flags.
+    pub flags: Option<u32>,
+}
+
 /// Parameters for a field created through `doc.addField`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AddedField {
@@ -798,6 +815,51 @@ fn parse_faces(value: &serde_json::Value) -> Vec<FaceText> {
         faces.push(FaceText { face, value: text });
     }
     faces
+}
+
+pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<AnnotationEdit> {
+    let object = value.as_object()?;
+    let page = object
+        .get("page")
+        .and_then(json_u64)
+        .map(|page| page.min(u32::MAX as u64) as u32)
+        .unwrap_or(0);
+    let id = object.get("id").and_then(|value| {
+        let array = value.as_array()?;
+        if array.len() < 2 {
+            return None;
+        }
+        let object_id = array[0].as_u64()? as u32;
+        let generation = array[1].as_u64()? as u16;
+        Some((object_id, generation))
+    });
+    let rect = object.get("rect").and_then(json_rect);
+    let contents = object
+        .get("contents")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let color = object.get("color").and_then(json_color).and_then(|values| {
+        match values.len() {
+            1 => Some([values[0], values[0], values[0]]),
+            3 => Some([values[0], values[1], values[2]]),
+            _ => None,
+        }
+    });
+    let flags = object
+        .get("flags")
+        .and_then(json_u64)
+        .and_then(|flags| u32::try_from(flags).ok());
+    if rect.is_none() && contents.is_none() && color.is_none() && flags.is_none() {
+        return None;
+    }
+    Some(AnnotationEdit {
+        page,
+        id,
+        rect,
+        contents,
+        color,
+        flags,
+    })
 }
 
 pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation> {

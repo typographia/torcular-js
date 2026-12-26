@@ -515,6 +515,8 @@ pub struct PageText {
 pub struct AnnotInfo {
     /// Zero-based page carrying the annotation.
     pub page: u32,
+    /// Indirect annotation object id, when available.
+    pub id: Option<(u32, u16)>,
     /// `/Subtype` (`Widget`, `Link`, `Highlight`, ...).
     pub subtype: String,
     /// PDF user-space rectangle `[left, bottom, right, top]`.
@@ -1029,6 +1031,8 @@ pub struct ActionResult {
     pub page_box_edits: Vec<PageBoxEdit>,
     /// Structural page edits requested through `doc.deletePages`/`movePage`.
     pub page_edits: Vec<PageEdit>,
+    /// Annotation property edits requested through `Annot.setProps`.
+    pub annotation_edits: Vec<AnnotationEdit>,
 }
 
 impl ActionResult {
@@ -1803,6 +1807,17 @@ fn js_annotations_literal(annotations: &[AnnotInfo]) -> String {
         }
         out.push_str("{ page: ");
         out.push_str(&annotation.page.to_string());
+        out.push_str(", id: ");
+        match annotation.id {
+            Some((object_id, generation)) => {
+                out.push('[');
+                out.push_str(&object_id.to_string());
+                out.push_str(", ");
+                out.push_str(&generation.to_string());
+                out.push(']');
+            }
+            None => out.push_str("null"),
+        }
         out.push_str(", subtype: ");
         out.push_str(&JsValue::String(annotation.subtype.clone()).js_literal());
         out.push_str(", rect: ");
@@ -2126,6 +2141,16 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let annotation_edits = object
+        .get("annotation_edits")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(mutations::parse_annotation_edit)
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -2139,6 +2164,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             info_edits,
             page_box_edits,
             page_edits,
+            annotation_edits,
         });
     }
     if kind.produces_value() {
@@ -2154,6 +2180,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             info_edits,
             page_box_edits,
             page_edits,
+            annotation_edits,
         });
     }
     if kind.is_document_or_page() {
@@ -2169,6 +2196,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             info_edits,
             page_box_edits,
             page_edits,
+            annotation_edits,
         });
     }
     Ok(ActionResult {
@@ -2183,6 +2211,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         info_edits,
         page_box_edits,
         page_edits,
+        annotation_edits,
     })
 }
 
@@ -2206,6 +2235,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
+            annotation_edits: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -2224,6 +2254,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
+            annotation_edits: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -2238,6 +2269,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             info_edits: Vec::new(),
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
+            annotation_edits: Vec::new(),
         })
     }
 }

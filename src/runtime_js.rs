@@ -1630,6 +1630,41 @@ function __wordIndex(value, method) {
 }
 var __ocg_objects = null;
 var __ocg_mutations = [];
+var __annotation_edits = [];
+function __annotationColor(value) {
+  if (!Array.isArray(value) || value.length === 0) { return null; }
+  var components = [];
+  for (var index = 0; index < value.length && index < 3; index++) {
+    var number = Number(value[index]);
+    if (!isFinite(number)) { return null; }
+    components.push(Math.max(0, Math.min(1, number)));
+  }
+  if (components.length === 1) { components.push(components[0], components[0]); }
+  if (components.length !== 3) { return null; }
+  return components;
+}
+function __annotationRect(value) {
+  if (Array.isArray(value) && value.length >= 4) {
+    var numbers = [];
+    for (var index = 0; index < 4; index++) {
+      var number = Number(value[index]);
+      if (!isFinite(number)) { return null; }
+      numbers.push(number);
+    }
+    return [
+      Math.min(numbers[0], numbers[2]),
+      Math.min(numbers[1], numbers[3]),
+      Math.max(numbers[0], numbers[2]),
+      Math.max(numbers[1], numbers[3])
+    ];
+  }
+  if (value && typeof value === "object" &&
+      value.left !== undefined && value.bottom !== undefined &&
+      value.right !== undefined && value.top !== undefined) {
+    return __annotationRect([value.left, value.bottom, value.right, value.top]);
+  }
+  return null;
+}
 function __markOcgState(name, state) {
   for (var index = 0; index < __ocg_mutations.length; index++) {
     if (__ocg_mutations[index].name === name) {
@@ -2218,9 +2253,10 @@ var doc = {
           quads.push(annotation.quad_points[quadIndex].slice());
         }
       }
-      result.push({
+      var object = {
         type: String(annotation.subtype || ""),
         subtype: String(annotation.subtype || ""),
+        id: annotation.id ? annotation.id.slice() : null,
         page: Number(annotation.page),
         rect: annotation.rect ? annotation.rect.slice() : null,
         contents: annotation.contents === null || annotation.contents === undefined ? "" : String(annotation.contents),
@@ -2241,7 +2277,64 @@ var doc = {
         borderRadii: annotation.border_radii ? annotation.border_radii.slice() : null,
         modificationDate: annotation.modification_date === null || annotation.modification_date === undefined ? "" : String(annotation.modification_date),
         quadPoints: quads
-      });
+      };
+      object.getProps = function (source) {
+        return {
+          type: source.type, subtype: source.subtype, id: source.id ? source.id.slice() : null,
+          page: source.page, rect: source.rect ? source.rect.slice() : null,
+          contents: source.contents, author: source.author, name: source.name,
+          flags: source.flags, hidden: source.hidden, print: source.print,
+          noView: source.noView, readOnly: source.readOnly,
+          color: source.color ? source.color.slice() : null,
+          strokeColor: source.strokeColor ? source.strokeColor.slice() : null,
+          uri: source.uri, borderWidth: source.borderWidth, borderStyle: source.borderStyle,
+          borderDash: source.borderDash.slice(),
+          borderRadii: source.borderRadii ? source.borderRadii.slice() : null,
+          quadPoints: source.quadPoints.map(function (quad) { return quad.slice(); })
+        };
+      }.bind(null, object);
+      object.setProps = function (source, props) {
+        if (!props || typeof props !== "object") { return; }
+        var edit = { page: source.page };
+        if (source.id) { edit.id = source.id.slice(); }
+        var changed = false;
+        if (props.contents !== undefined) {
+          source.contents = props.contents === null ? "" : String(props.contents);
+          edit.contents = source.contents;
+          changed = true;
+        }
+        if (props.color !== undefined || props.strokeColor !== undefined) {
+          var nextColor = __annotationColor(props.color !== undefined ? props.color : props.strokeColor);
+          if (nextColor !== null) {
+            source.color = nextColor.slice();
+            source.strokeColor = nextColor.slice();
+            edit.color = nextColor.slice();
+            changed = true;
+          }
+        }
+        if (props.flags !== undefined) {
+          var nextFlags = Number(props.flags);
+          if (isFinite(nextFlags)) {
+            source.flags = nextFlags >>> 0;
+            source.hidden = !!(source.flags & 2);
+            source.print = !!(source.flags & 4);
+            source.noView = !!(source.flags & 32);
+            source.readOnly = !!(source.flags & 64);
+            edit.flags = source.flags;
+            changed = true;
+          }
+        }
+        if (props.rect !== undefined) {
+          var nextRect = __annotationRect(props.rect);
+          if (nextRect !== null) {
+            source.rect = nextRect.slice();
+            edit.rect = nextRect.slice();
+            changed = true;
+          }
+        }
+        if (changed) { __annotation_edits.push(edit); }
+      }.bind(null, object);
+      result.push(object);
     }
     return result;
   },
@@ -3279,7 +3372,8 @@ function __torcular_envelope() {
     ocg_mutations: __ocg_mutations,
     info_edits: __info_edits,
     page_box_edits: __page_box_edits,
-    page_edits: __page_edits
+    page_edits: __page_edits,
+    annotation_edits: __annotation_edits
   });
 }
 "##;

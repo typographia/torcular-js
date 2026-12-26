@@ -2012,6 +2012,7 @@ event.value = [info.signed, info.status, info.filter, info.subFilter, info.signe
         let event = FieldEvent::new("out", JsValue::Null).with_annotations(vec![
             AnnotInfo {
                 page: 0,
+                id: Some((7, 0)),
                 subtype: "Highlight".to_string(),
                 rect: Some([10.0, 20.0, 30.0, 40.0]),
                 contents: Some("Note".to_string()),
@@ -2041,12 +2042,14 @@ var all = doc.getAnnots();
 var page0 = doc.getAnnots({ nPage: 0 });
 var page1 = doc.getAnnots(1);
 var first = all[0];
+first.setProps({ contents: "Edited", color: [0, 0.5, 1], flags: 2 });
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
   first.color.join(","), first.borderStyle, first.borderWidth,
   first.borderRadii.join(":"), first.quadPoints.length,
-  page0.length, page1.length, page1[0].uri, page1[0].hidden
+  page0.length, page1.length, page1[0].uri, page1[0].hidden,
+  first.getProps().contents, first.id.join(":")
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2059,8 +2062,14 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Note|Ann|true|true|true|true|0.5,0.25,1|dashed|1.5|4:2|2|1|1|https://example.invalid|false")
+            Some("2|Highlight|10:20:30:40|Edited|Ann|true|false|false|true|0,0.5,1|dashed|1.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0")
         );
+        let edit = result.annotation_edits.first().expect("annotation edit");
+        assert_eq!(edit.page, 0);
+        assert_eq!(edit.id, Some((7, 0)));
+        assert_eq!(edit.contents.as_deref(), Some("Edited"));
+        assert_eq!(edit.color, Some([0.0, 0.5, 1.0]));
+        assert_eq!(edit.flags, Some(2));
     }
 
     #[test]
