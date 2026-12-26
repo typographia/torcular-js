@@ -1727,6 +1727,57 @@ var font = {
   Symbol: "Symbol",
   ZapfD: "ZapfDingbats"
 };
+var border = {
+  s: "solid", d: "dashed", b: "beveled", i: "inset", u: "underline"
+};
+var cursor = { visible: 0, hidden: 1, delay: 2 };
+var highlight = { n: "none", i: "invert", p: "push", o: "outline" };
+var position = {
+  textOnly: 0, iconOnly: 1, iconTextV: 2, textIconV: 3, iconTextH: 4,
+  textIconH: 5, overlay: 6
+};
+var scaleHow = { proportional: 0, anamorphic: 1 };
+var scaleWhen = { always: 0, never: 1, tooBig: 2, tooSmall: 3 };
+var style = { ch: "check", cr: "cross", di: "diamond", ci: "circle", st: "star", sq: "square" };
+var trans = {
+  blindsH: "BlindsHorizontal", blindsV: "BlindsVertical",
+  boxI: "BoxIn", boxO: "BoxOut", dissolve: "Dissolve",
+  glitterD: "GlitterDown", glitterR: "GlitterRight", glitterRD: "GlitterRightDown",
+  random: "Random", replace: "Replace",
+  splitHI: "SplitHorizontalIn", splitHO: "SplitHorizontalOut",
+  splitVI: "SplitVerticalIn", splitVO: "SplitVerticalOut",
+  wipeD: "WipeDown", wipeL: "WipeLeft", wipeR: "WipeRight", wipeU: "WipeUp"
+};
+var zoomtype = {
+  none: "NoVary", fitP: "FitPage", fitW: "FitWidth", fitH: "FitHeight",
+  fitV: "FitVisibleWidth", pref: "Preferred", refW: "ReflowWidth"
+};
+var global = {};
+var ADBE = { Reader_Value_Asked: true, Viewer_Value_Asked: true };
+var GlobalConstants = {
+  IDS_GREATER_THAN: "Invalid value: must be greater than or equal to % s.",
+  IDS_GT_AND_LT: "Invalid value: must be greater than or equal to % s and less than or equal to % s.",
+  IDS_LESS_THAN: "Invalid value: must be less than or equal to % s.",
+  IDS_INVALID_MONTH: "** Invalid **",
+  IDS_INVALID_DATE: "Invalid date / time: please ensure that the date / time exists. Field",
+  IDS_INVALID_DATE2: " should match format ",
+  IDS_INVALID_VALUE: "The value entered does not match the format of the field",
+  IDS_AM: "am", IDS_PM: "pm",
+  IDS_MONTH_INFO: "January[1] February[2] March[3] April[4] May[5] June[6] July[7] August[8] September[9] October[10] November[11] December[12] Sept[9] Jan[1] Feb[2] Mar[3] Apr[4] Jun[6] Jul[7] Aug[8] Sep[9] Oct[10] Nov[11] Dec[12]",
+  IDS_STARTUP_CONSOLE_MSG: "** ^ _ ^ **",
+  RE_NUMBER_ENTRY_DOT_SEP: ["[+-]?\\d*\\.?\\d*"],
+  RE_NUMBER_COMMIT_DOT_SEP: ["[+-]?\\d+(\\.\\d+)?", "[+-]?\\.\\d+", "[+-]?\\d+\\."],
+  RE_NUMBER_ENTRY_COMMA_SEP: ["[+-]?\\d*,?\\d*"],
+  RE_NUMBER_COMMIT_COMMA_SEP: ["[+-]?\\d+([.,]\\d+)?", "[+-]?[.,]\\d+", "[+-]?\\d+[.,]"],
+  RE_ZIP_ENTRY: ["\\d{0,5}"],
+  RE_ZIP_COMMIT: ["\\d{5}"],
+  RE_ZIP4_ENTRY: ["\\d{0,5}(\\.|[- ])?\\d{0,4}"],
+  RE_ZIP4_COMMIT: ["\\d{5}(\\.|[- ])?\\d{4}"],
+  RE_PHONE_ENTRY: ["\\d{0,3}(\\.|[- ])?\\d{0,3}(\\.|[- ])?\\d{0,4}", "\\(\\d{0,3}", "\\(\\d{0,3}\\)(\\.|[- ])?\\d{0,3}(\\.|[- ])?\\d{0,4}", "\\(\\d{0,3}(\\.|[- ])?\\d{0,3}(\\.|[- ])?\\d{0,4}", "\\d{0,3}\\)(\\.|[- ])?\\d{0,3}(\\.|[- ])?\\d{0,4}", "011(\\.|[- \\d])*"],
+  RE_PHONE_COMMIT: ["\\d{3}(\\.|[- ])?\\d{4}", "\\d{3}(\\.|[- ])?\\d{3}(\\.|[- ])?\\d{4}", "\\(\\d{3}\\)(\\.|[- ])?\\d{3}(\\.|[- ])?\\d{4}", "011(\\.|[- \\d])*"],
+  RE_SSN_ENTRY: ["\\d{0,3}(\\.|[- ])?\\d{0,2}(\\.|[- ])?\\d{0,4}"],
+  RE_SSN_COMMIT: ["\\d{3}(\\.|[- ])?\\d{2}(\\.|[- ])?\\d{4}"]
+};
 var __app_plugins = [];
 var app = {
   viewerVersion: 21,
@@ -1736,6 +1787,34 @@ var app = {
   formsVersion: 21,
   platform: "Linux",
   version: "21.0",
+  constants: { align: { left: 0, center: 1, right: 2, top: 3, bottom: 4 } },
+  focusRect: true,
+  fromPDFConverters: [],
+  fs: {
+    backgroundColor: [], clickAdvances: true, cursor: 1, defaultTransition: "",
+    escapeExits: true, isFullScreen: true, loop: false, timeDelay: 3600,
+    transitions: [
+      "Replace", "WipeRight", "WipeLeft", "WipeDown", "WipeUp",
+      "SplitHorizontalIn", "SplitHorizontalOut", "SplitVerticalIn", "SplitVerticalOut",
+      "BlindsHorizontal", "BlindsVertical", "BoxIn", "BoxOut", "GlitterRight",
+      "GlitterDown", "GlitterRightDown", "Dissolve", "Random"
+    ],
+    usePageTiming: false, useTimer: false
+  },
+  media: undefined,
+  monitors: [],
+  openInPlace: false,
+  printColorProfiles: [],
+  printerNames: [],
+  runtimeHighlight: false,
+  runtimeHighlightColor: ["T"],
+  thermometer: {
+    cancelled: false, duration: 100, text: "", value: 0,
+    begin: function () {}, end: function () {}
+  },
+  toolbar: false,
+  toolbarHorizontal: false,
+  toolbarVertical: false,
   alert: function (cMsg) {
     if (cMsg && typeof cMsg === "object" && cMsg.cMsg !== undefined) {
       __alerts.push(String(cMsg.cMsg));
@@ -2940,6 +3019,76 @@ var util = {
     return String(bytes);
   }
 };
+function __validColorSpace(space) {
+  return space === "T" || space === "G" || space === "RGB" || space === "CMYK";
+}
+function __validColor(colorArray) {
+  if (!Array.isArray(colorArray) || colorArray.length === 0) { return false; }
+  var space = colorArray[0];
+  if (!__validColorSpace(space)) { return false; }
+  var expected = { T: 1, G: 2, RGB: 4, CMYK: 5 }[space];
+  if (colorArray.length !== expected) { return false; }
+  for (var index = 1; index < colorArray.length; index++) {
+    if (typeof colorArray[index] !== "number" || colorArray[index] < 0 || colorArray[index] > 1) {
+      return false;
+    }
+  }
+  return true;
+}
+function __correctColor(colorArray) {
+  return __validColor(colorArray) ? colorArray.slice() : ["G", 0];
+}
+function __colorConvert(colorArray, target) {
+  if (!__validColorSpace(target)) { return ["G", 0]; }
+  if (target === "T") { return ["T"]; }
+  var source = __correctColor(colorArray);
+  var space = source[0];
+  if (space === target) { return source; }
+  if (space === "T") { source = ["G", 0]; space = "G"; }
+  var values = source.slice(1);
+  var r, g, b, gray, c, m, y, k;
+  if (space === "G") {
+    gray = values[0];
+    if (target === "G") { return ["G", gray]; }
+    if (target === "RGB") { return ["RGB", gray, gray, gray]; }
+    if (target === "CMYK") { return ["CMYK", 0, 0, 0, 1 - gray]; }
+  } else if (space === "RGB") {
+    r = values[0]; g = values[1]; b = values[2];
+    if (target === "G") { return ["G", 0.3 * r + 0.59 * g + 0.11 * b]; }
+    if (target === "CMYK") {
+      c = 1 - r; m = 1 - g; y = 1 - b; k = Math.min(c, m, y);
+      return ["CMYK", c, m, y, k];
+    }
+  } else if (space === "CMYK") {
+    c = values[0]; m = values[1]; y = values[2]; k = values[3];
+    if (target === "G") {
+      return ["G", 1 - Math.min(1, 0.3 * c + 0.59 * m + 0.11 * y + k)];
+    }
+    if (target === "RGB") {
+      return [
+        "RGB",
+        1 - Math.min(1, c + k),
+        1 - Math.min(1, m + k),
+        1 - Math.min(1, y + k)
+      ];
+    }
+  }
+  return ["G", 0];
+}
+function __colorEqual(first, second) {
+  var left = __correctColor(first);
+  var right = __correctColor(second);
+  if (left[0] === "T" || right[0] === "T") {
+    return left[0] === "T" && right[0] === "T";
+  }
+  if (left[0] !== right[0]) { right = __colorConvert(right, left[0]); }
+  for (var index = 1; index < left.length; index++) {
+    if (left[index] !== right[index]) { return false; }
+  }
+  return true;
+}
+function ColorConvert(colorArray, cColorSpace) { return __colorConvert(colorArray, cColorSpace); }
+function ColorEqual(first, second) { return __colorEqual(first, second); }
 var color = {
   transparent: ["T"],
   black: ["G", 0],
@@ -2950,9 +3099,13 @@ var color = {
   cyan: ["CMYK", 1, 0, 0, 0],
   magenta: ["CMYK", 0, 1, 0, 0],
   yellow: ["CMYK", 0, 0, 1, 0],
+  dkGray: ["G", 0.25],
   darkGray: ["G", 0.25],
   gray: ["G", 0.5],
-  lightGray: ["G", 0.75]
+  ltGray: ["G", 0.75],
+  lightGray: ["G", 0.75],
+  convert: function (colorArray, cColorSpace) { return __colorConvert(colorArray, cColorSpace); },
+  equal: function (first, second) { return __colorEqual(first, second); }
 };
 if (typeof console === "undefined") {
   var console = {
@@ -2960,6 +3113,42 @@ if (typeof console === "undefined") {
     show: function () {},
     clear: function () {}
   };
+}
+var __global_scope = (typeof globalThis !== "undefined") ? globalThis : this;
+if (__global_scope) {
+  var __doc_property_names = Object.getOwnPropertyNames(doc);
+  for (var __doc_index = 0; __doc_index < __doc_property_names.length; __doc_index++) {
+    var __doc_name = __doc_property_names[__doc_index];
+    if (__doc_name === "constructor" || __doc_name === "doc") { continue; }
+    var __descriptor = Object.getOwnPropertyDescriptor(doc, __doc_name);
+    if (!__descriptor) { continue; }
+    try {
+      if (__descriptor.get || __descriptor.set) {
+        Object.defineProperty(__global_scope, __doc_name, {
+          enumerable: false,
+          configurable: true,
+          get: function (name) { return function () { return doc[name]; }; }(__doc_name),
+          set: function (name) { return function (value) { doc[name] = value; }; }(__doc_name)
+        });
+      } else if (typeof __descriptor.value === "function") {
+        Object.defineProperty(__global_scope, __doc_name, {
+          enumerable: false,
+          configurable: true,
+          writable: true,
+          value: function (name) {
+            return function () { return doc[name].apply(doc, arguments); };
+          }(__doc_name)
+        });
+      } else {
+        Object.defineProperty(__global_scope, __doc_name, {
+          enumerable: false,
+          configurable: true,
+          writable: true,
+          value: __descriptor.value
+        });
+      }
+    } catch (error) {}
+  }
 }
 var __months = [
   "January", "February", "March", "April", "May", "June",

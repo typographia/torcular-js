@@ -1658,6 +1658,44 @@ event.value = [created, exported, deleted, doc.getLegalWarnings().length].join("
     }
 
     #[test]
+    fn acrobat_globals_constants_color_and_global_doc_scope() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(2);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var converted = color.convert(["CMYK", 0, 0, 1, 0], "RGB");
+var convertedRed = ColorConvert(["RGB", 1, 0, 0], "G");
+var values = [
+  trans.dissolve, style.ch, border.s, cursor.hidden, highlight.p,
+  position.overlay, scaleHow.anamorphic, scaleWhen.tooSmall, zoomtype.fitP,
+  color.dkGray[1], color.ltGray[1], ADBE.Reader_Value_Asked,
+  converted.join(":"), Number(convertedRed[1]).toFixed(1),
+  ColorEqual(["RGB", 1, 0, 0], ["RGB", 1, 0, 0]),
+  color.equal(["RGB", 0.5, 0.5, 0.5], ["G", 0.5]),
+  app.constants.align.center, app.focusRect, app.fromPDFConverters.length,
+  app.monitors.length, app.printColorProfiles.length, app.printerNames.length,
+  app.openInPlace, app.runtimeHighlight, app.fs.cursor, app.fs.transitions.length,
+  app.thermometer.duration, app.toolbar, app.toolbarHorizontal, app.toolbarVertical,
+  GlobalConstants.IDS_AM,
+  getField("a").value, getFieldNames().join("|"), getNthFieldName(0),
+  numFields, numPages, doc.getField("a").value
+].join(",");
+event.value = values;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("Dissolve,check,solid,1,push,6,1,3,FitPage,0.25,0.75,true,RGB:1:1:0,0.3,true,true,1,true,0,0,0,0,false,false,1,18,100,false,false,false,am,x,a,a,1,2,x")
+        );
+    }
+
+    #[test]
     fn missing_acrobat_doc_and_app_methods_record_explicit_effects() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string()));
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
