@@ -1170,6 +1170,7 @@ event.value = info + "||" + helpers + "||" + doc.dirty + ":" + timer;
         let event = FieldEvent::new("total", JsValue::Null);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
             .with_max_len(5)
+            .with_flags(1 << 25)
             .with_annotation_flags(4)
             .with_widgets(vec![FieldWidget::new()
                 .with_page(Some(0))
@@ -1178,7 +1179,7 @@ event.value = info + "||" + helpers + "||" + doc.dirty + ":" + timer;
 var note = getField("note");
 var widget = note.getWidget(0);
 var initial = [note.display, note.hidden, note.print, note.charLimit, note.maxLength,
-  note.rotation, widget.viewRect.join(":")].join(",");
+  note.rotation, widget.viewRect.join(":"), note.radiosInUnison, note.commitOnSelChange].join(",");
 note.display = display.hidden;
 var hidden = [note.display, note.hidden, note.print].join(",");
 note.display = display.noPrint;
@@ -1194,6 +1195,8 @@ note.maxLength = 7;
 note.rotation = 450;
 note.bgColor = ["RGB", 0.1, 0.2, 0.3];
 note.fgColor = ["G", 0.4];
+note.radiosInUnison = true;
+note.commitOnSelChange = true;
 widget.print = false;
 var afterWidget = [note.display, widget.display, widget.hidden, note.print].join(",");
 widget.readonly = true;
@@ -1216,12 +1219,12 @@ event.value = [initial, hidden, noPrint, noView, hiddenAgain, printable,
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("0,false,true,5,5,0,10:20:30:40|1,true,false|2,false,false|3,true,true|1,true,false|3,true,true|7|90|10:20:30:40|true|true|0,2,false,true|0.1:0.2:0.3|0.4|0.5|1:0:0")
+            Some("0,false,true,5,5,0,10:20:30:40,true,false|1,true,false|2,false,false|3,true,true|1,true,false|3,true,true|7|90|10:20:30:40|true|true|0,2,false,true|0.1:0.2:0.3|0.4|0.5|1:0:0")
         );
         let mutation = result.mutations.iter().find(|m| m.name == "note").unwrap();
         assert_eq!(mutation.annotation_flags, Some(4));
         assert_eq!(mutation.widgets[0].annotation_flags, Some(0));
-        assert_eq!(mutation.flags, Some(3));
+        assert_eq!(mutation.flags, Some((1 << 25) | (1 << 26) | 3));
         assert_eq!(mutation.max_len, Some(7));
         assert_eq!(mutation.fill_color, Some(vec![0.1, 0.2, 0.3]));
         assert_eq!(mutation.text_color, Some(vec![0.4]));

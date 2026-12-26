@@ -884,6 +884,16 @@ function __fieldObject(name) {
   __defineFieldColorProp("backgroundColor", "fill_color", "fill_color");
   __defineFieldColorProp("strokeColor", "stroke_color", "stroke_color");
   __defineFieldColorProp("borderColor", "border_color", "border_color");
+  Object.defineProperty(object, "radiosInUnison", {
+    enumerable: true,
+    get: function () { return __entryFlag(entry, 25); },
+    set: function (value) { __setEntryFlagProp(name, entry, "radiosInUnison", 25, value); }
+  });
+  Object.defineProperty(object, "commitOnSelChange", {
+    enumerable: true,
+    get: function () { return __entryFlag(entry, 26); },
+    set: function (value) { __setEntryFlagProp(name, entry, "commitOnSelChange", 26, value); }
+  });
   Object.defineProperty(object, "richText", {
     enumerable: true,
     get: function () { return __entryRichText(entry); },
