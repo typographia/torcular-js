@@ -970,11 +970,13 @@ note.readonly = true;
 note.password = true;
 note.textSize = 14;
 note.textFont = "F1";
+note.lineWidth = 3.5;
+note.borderStyle = "d";
 var props = [richBefore, richFalse, richTrue, note.richValue[0], note.charLimit,
   note.alignment, note.multiline, note.readonly, note.password, note.textSize,
-  note.textFont].join(",");
+  note.textFont, note.lineWidth, note.borderStyle].join(",");
 var da = getField("da");
-var daProps = [da.textFont, da.textSize].join(",");
+var daProps = [da.textFont, da.textSize, da.lineWidth, da.borderStyle].join(",");
 var caption = [check.buttonGetCaption(0)];
 check.buttonSetCaption("Press", 1);
 caption.push(check.buttonGetCaption(1));
@@ -992,8 +994,15 @@ event.value = [initialExports, checked, unchecked, bogus, radioState, toggled, p
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("Yes,No|On,true,On,0,10:20:30:40,true,1|Off|Off|B,false,true,B,1,2|A|true,false,true,<b>new</b>,8,2,true,true,true,14,F1|Helv,12|:Press:icon-data")
+            Some("Yes,No|On,true,On,0,10:20:30:40,true,1|Off|Off|B,false,true,B,1,2|A|true,false,true,<b>new</b>,8,2,true,true,true,14,F1,3.5,dashed|Helv,12,1,solid|:Press:icon-data")
         );
+        let note = result
+            .mutations
+            .iter()
+            .find(|mutation| mutation.name == "note")
+            .expect("note mutation");
+        assert_eq!(note.line_width, Some(3.5));
+        assert_eq!(note.border_style.as_deref(), Some("dashed"));
     }
 
     #[test]

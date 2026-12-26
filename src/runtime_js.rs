@@ -690,6 +690,34 @@ function __fieldObject(name) {
       __fieldMutation(name).submit_name = entry.submit_name;
     }
   });
+  Object.defineProperty(object, "lineWidth", {
+    enumerable: true,
+    get: function () {
+      return entry.line_width === undefined || entry.line_width === null ? 1 : Number(entry.line_width);
+    },
+    set: function (value) {
+      var width = Number(value);
+      if (!isFinite(width)) { return; }
+      width = Math.max(0, Math.min(100, width));
+      entry.line_width = width;
+      __fieldMutation(name).line_width = width;
+    }
+  });
+  Object.defineProperty(object, "borderStyle", {
+    enumerable: true,
+    get: function () {
+      return entry.border_style === undefined || entry.border_style === null ? "solid" : String(entry.border_style);
+    },
+    set: function (value) {
+      var style = String(value === null || value === undefined ? "" : value).toLowerCase();
+      var names = { s: "solid", d: "dashed", b: "beveled", i: "inset", u: "underline" };
+      if (names[style] !== undefined) { style = names[style]; }
+      if (style !== "solid" && style !== "dashed" && style !== "beveled" &&
+          style !== "inset" && style !== "underline") { return; }
+      entry.border_style = style;
+      __fieldMutation(name).border_style = style;
+    }
+  });
   Object.defineProperty(object, "type", {
     enumerable: true,
     get: function () {
@@ -1376,6 +1404,8 @@ function __fieldObject(name) {
     __defineWidgetDelegate("isCombo");
     __defineWidgetDelegate("isListBox");
     __defineWidgetDelegate("isSignature");
+    __defineWidgetDelegate("lineWidth");
+    __defineWidgetDelegate("borderStyle");
     Object.defineProperty(widget, "exportValue", {
       enumerable: true,
       get: function () {

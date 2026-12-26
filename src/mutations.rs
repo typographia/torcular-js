@@ -156,6 +156,10 @@ pub struct FieldMutation {
     pub user_name: Option<String>,
     /// `/TM` mapping name used for form submission.
     pub submit_name: Option<String>,
+    /// `/BS /W` border width in points.
+    pub line_width: Option<f32>,
+    /// Canonical `/BS /S` border style.
+    pub border_style: Option<String>,
     /// Annotation `/F` flags (visibility, printing, NoView); `None` leaves
     /// them unchanged.
     pub annotation_flags: Option<u32>,
@@ -224,6 +228,12 @@ impl FieldMutation {
         }
         if other.submit_name.is_some() {
             self.submit_name = other.submit_name.clone();
+        }
+        if other.line_width.is_some() {
+            self.line_width = other.line_width;
+        }
+        if other.border_style.is_some() {
+            self.border_style = other.border_style.clone();
         }
         if other.annotation_flags.is_some() {
             self.annotation_flags = other.annotation_flags;
@@ -747,6 +757,14 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
         .get("flags")
         .and_then(json_u64)
         .and_then(|flags| u32::try_from(flags).ok());
+    mutation.line_width = object
+        .get("line_width")
+        .and_then(json_f64)
+        .map(|value| value.clamp(0.0, 100.0) as f32);
+    mutation.border_style = object
+        .get("border_style")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
     mutation.user_name = object
         .get("user_name")
         .and_then(serde_json::Value::as_str)

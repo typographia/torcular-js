@@ -606,6 +606,10 @@ pub struct FieldEntry {
     pub user_name: Option<String>,
     /// Submission mapping name (`/TM`).
     pub submit_name: Option<String>,
+    /// `/BS /W` border width in points.
+    pub line_width: Option<f32>,
+    /// Canonical `/BS /S` border style.
+    pub border_style: Option<String>,
     /// `/Ff` ReadOnly bit.
     pub read_only: bool,
     /// `/Ff` Required bit.
@@ -646,6 +650,8 @@ impl FieldEntry {
             rect: None,
             user_name: None,
             submit_name: None,
+            line_width: None,
+            border_style: None,
             read_only: false,
             required: false,
             default_value: None,
@@ -722,6 +728,16 @@ impl FieldEntry {
 
     pub fn with_submit_name(mut self, name: impl Into<String>) -> Self {
         self.submit_name = Some(name.into());
+        self
+    }
+
+    pub fn with_line_width(mut self, width: f32) -> Self {
+        self.line_width = Some(width);
+        self
+    }
+
+    pub fn with_border_style(mut self, style: impl Into<String>) -> Self {
+        self.border_style = Some(style.into());
         self
     }
 
@@ -944,6 +960,14 @@ fn action_program_inner(
         if let Some(submit_name) = &field.submit_name {
             program.push_str(", submit_name: ");
             program.push_str(&JsValue::String(submit_name.clone()).js_literal());
+        }
+        if let Some(line_width) = field.line_width {
+            program.push_str(", line_width: ");
+            program.push_str(&JsValue::Number(f64::from(line_width)).js_literal());
+        }
+        if let Some(border_style) = &field.border_style {
+            program.push_str(", border_style: ");
+            program.push_str(&JsValue::String(border_style.clone()).js_literal());
         }
         if field.read_only {
             program.push_str(", readonly: true");
