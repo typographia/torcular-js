@@ -1970,9 +1970,14 @@ event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
         let script = r#"
 var field = getField("sig");
 var info = field.signatureInfo();
+var modifications = field.signatureGetModifications();
+var seed = field.signatureGetSeedValue();
+field.signatureSetSeedValue({ cFilter: "Adobe.PPKLite" });
+field.signatureSign({ cReason: "Signed" });
+var validated = field.signatureValidate();
 event.value = [info.signed, info.status, info.filter, info.subFilter, info.signer,
   info.reason, info.location, info.contactInfo, info.byteRange.join(":"),
-  info.contentsLength].join("|");
+  info.contentsLength, modifications.length, seed === null, validated].join("|");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1984,8 +1989,17 @@ event.value = [info.signed, info.status, info.filter, info.subFilter, info.signe
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true|unknown|Adobe.PPKLite|adbe.pkcs7.detached|Alice|Approved|Hangzhou|alice@example.com|0:100:200:50|512")
+            Some("true|unknown|Adobe.PPKLite|adbe.pkcs7.detached|Alice|Approved|Hangzhou|alice@example.com|0:100:200:50|512|0|true|true")
         );
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "signatureSetSeedValue" && effect.target.as_deref() == Some("sig")
+        }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "signatureSign" && effect.detail.as_deref() == Some("Signed")
+        }));
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "signatureValidate" && effect.target.as_deref() == Some("sig")
+        }));
     }
 
     #[test]

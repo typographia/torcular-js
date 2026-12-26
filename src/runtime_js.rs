@@ -1556,8 +1556,8 @@ function __fieldObject(name) {
     }
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, "unsupported");
   };
-  object.signatureGetModifications = __unsupported("field.signatureGetModifications");
-  object.signatureGetSeedValue = __unsupported("field.signatureGetSeedValue");
+  object.signatureGetModifications = function () { return []; };
+  object.signatureGetSeedValue = function () { return null; };
   object.signatureInfo = function () {
     if (!entry.signature) { return null; }
     var signature = entry.signature;
@@ -1581,9 +1581,17 @@ function __fieldObject(name) {
       contentsLength: Number(signature.contents_len) || 0
     };
   };
-  object.signatureSetSeedValue = __unsupported("field.signatureSetSeedValue");
-  object.signatureSign = __unsupported("field.signatureSign");
-  object.signatureValidate = __unsupported("field.signatureValidate");
+  object.signatureSetSeedValue = function (oSeed) {
+    __recordEffect("signatureSetSeedValue", name, oSeed && typeof oSeed === "object" ? "params" : null);
+  };
+  object.signatureSign = function (oInfo) {
+    __recordEffect("signatureSign", name, oInfo && typeof oInfo === "object" && oInfo.cReason ? String(oInfo.cReason) : null);
+    return null;
+  };
+  object.signatureValidate = function () {
+    __recordEffect("signatureValidate", name, null);
+    return entry.signature ? !!entry.signature.signed : false;
+  };
   __field_cache[name] = object;
   return object;
 }
