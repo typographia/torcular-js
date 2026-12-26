@@ -1615,6 +1615,17 @@ var doc = {
     if (index < __num_pages) { return String(index + 1); }
     return null;
   },
+  getPageRotation: function (nPage) {
+    if (nPage === undefined || nPage === null) { nPage = __current_page; }
+    if (nPage && typeof nPage === "object") {
+      nPage = nPage.nPage !== undefined ? nPage.nPage : nPage.pageNum;
+    }
+    var index = Math.floor(Number(nPage));
+    if (!isFinite(index) || index < 0) { return null; }
+    var rotations = __doc_meta.page_rotations;
+    if (rotations && index < rotations.length) { return Number(rotations[index]); }
+    return null;
+  },
   syncAnnotScan: function () {},
   getPageNumWords: function (nPage) {
     return __pageWordsFor(nPage, "doc.getPageNumWords").length;

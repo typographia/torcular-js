@@ -217,6 +217,8 @@ pub struct DocumentMeta {
     /// Effective display label per page (from `/PageLabels` or the default
     /// one-based numeric labels).
     pub page_labels: Vec<String>,
+    /// Effective `/Rotate` value per page in degrees.
+    pub page_rotations: Vec<i32>,
 }
 
 /// Which `/AA` entry (or XFA script) is being run.
@@ -1130,7 +1132,14 @@ fn action_program_inner(
     program.push_str(&JsValue::String(event.document.path.clone()).js_literal());
     program.push_str(", page_labels: ");
     program.push_str(&js_string_array(&event.document.page_labels));
-    program.push_str(" };\nvar __initial_dirty = ");
+    program.push_str(", page_rotations: [");
+    for (index, rotation) in event.document.page_rotations.iter().enumerate() {
+        if index > 0 {
+            program.push_str(", ");
+        }
+        program.push_str(&rotation.to_string());
+    }
+    program.push_str("] };\nvar __initial_dirty = ");
     program.push_str(if event.document.dirty {
         "true"
     } else {
@@ -1978,6 +1987,7 @@ mod tests {
             path: "/doc".to_string(),
             dirty: true,
             page_labels: vec!["i".to_string(), "1".to_string()],
+            page_rotations: vec![0, 90],
         };
         let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
