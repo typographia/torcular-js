@@ -1295,6 +1295,10 @@ function __fieldObject(name) {
       }
     });
     widget.buttonSetIcon = function (oIcon, nFace) { object.buttonSetIcon(oIcon, nFace); };
+    widget.buttonGetCaption = function (nFace) { return object.buttonGetCaption(nFace); };
+    widget.buttonSetCaption = function (cCaption, nFace) { object.buttonSetCaption(cCaption, nFace); };
+    widget.buttonGetIcon = function (nFace) { return object.buttonGetIcon(nFace); };
+    widget.buttonImportIcon = function (cPath, nFace) { object.buttonImportIcon(cPath, nFace); };
     Object.defineProperty(widget, "value", {
       enumerable: true,
       get: function () {

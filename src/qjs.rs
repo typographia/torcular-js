@@ -1231,9 +1231,11 @@ event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
         let script = r#"
 var button = getField("button");
 var widget = button.getWidget(0);
+widget.buttonSetCaption("W", 2);
 event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
   button.buttonGetCaption(2), widget.caption, button.buttonGetIcon(0),
-  button.buttonGetIcon(1), button.buttonGetIcon(2), widget.icon].join("|");
+  button.buttonGetIcon(1), button.buttonGetIcon(2), widget.icon,
+  widget.buttonGetCaption(1), widget.buttonGetIcon(0)].join("|");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1245,7 +1247,7 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("Go|Roll|Down|Go|Icon|IconRoll|IconDown|Icon")
+            Some("Go|Roll|W|Go|Icon|IconRoll|IconDown|Icon|Roll|Icon")
         );
     }
 
