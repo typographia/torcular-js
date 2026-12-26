@@ -1250,6 +1250,62 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
     }
 
     #[test]
+    fn doc_add_field_creates_runtime_fields_and_mutations() {
+        let event = FieldEvent::new("out", JsValue::Null);
+        let script = r#"
+var f = doc.addField("newText", "text", 0, { left: 10, bottom: 20, right: 110, top: 40 });
+f.value = "Hello";
+var cb = doc.addField({ cName: "agree", cFieldType: "checkbox", nPageNum: 0,
+  oCoords: [10, 50, 26, 66] });
+cb.checkThisBox(0, true);
+var pb = doc.addField("go", "pushbutton", 0, [10, 70, 60, 90]);
+var list = doc.addField("pick", "listbox", 0, [10, 100, 80, 160]);
+list.setItems([["A", "a"], "B"]);
+event.value = [doc.numFields, doc.getField("newText").value, cb.isBoxChecked(0),
+  cb.value, pb.isPushButton, list.kind, list.numItems,
+  doc.getNthFieldName(2)].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("4,Hello,true,Yes,true,listbox,2,go")
+        );
+        let added = result
+            .mutations
+            .iter()
+            .find(|mutation| mutation.name == "newText")
+            .unwrap()
+            .add_field
+            .as_ref()
+            .unwrap();
+        assert_eq!(added.field_type, "text");
+        assert_eq!(added.page, 0);
+        assert_eq!(added.rect, [10.0, 20.0, 110.0, 40.0]);
+        let push = result
+            .mutations
+            .iter()
+            .find(|mutation| mutation.name == "go")
+            .unwrap();
+        assert_eq!(push.add_field.as_ref().unwrap().field_type, "pushbutton");
+        assert_eq!(push.flags, Some(1 << 16));
+        assert!(result
+            .updates
+            .iter()
+            .any(|update| update.name == "newText" && update.value.as_field_string().as_deref() == Some("Hello")));
+        assert!(result
+            .updates
+            .iter()
+            .any(|update| update.name == "agree" && update.value.as_field_string().as_deref() == Some("Yes")));
+    }
+
+    #[test]
     fn doc_remove_field_marks_removal_and_hides_field() {
         let event = FieldEvent::new("b", JsValue::String("x".to_string()));
         let fields = [

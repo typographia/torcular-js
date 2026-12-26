@@ -163,11 +163,25 @@ pub struct FieldActionEdit {
     pub remove: bool,
 }
 
+/// Parameters for a field created through `doc.addField`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AddedField {
+    /// Acrobat field type spelling (`text`, `button`, `pushbutton`,
+    /// `combobox`, `listbox`, `signature`).
+    pub field_type: String,
+    /// Zero-based page carrying the new widget.
+    pub page: u32,
+    /// PDF user-space rectangle `[left, bottom, right, top]`.
+    pub rect: [f64; 4],
+}
+
 /// One field's persisted property mutations.  Every field is optional so a
 /// later action can overwrite just the properties it touched.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FieldMutation {
     pub name: String,
+    /// Creates the field before applying the remaining properties.
+    pub add_field: Option<AddedField>,
     /// Removes the field and its widgets from the AcroForm and pages.
     pub remove_field: bool,
     /// `/Ff` field flags; `None` leaves them unchanged.
@@ -241,6 +255,9 @@ impl FieldMutation {
     pub fn merge(&mut self, other: &Self) {
         if !other.name.is_empty() {
             self.name = other.name.clone();
+        }
+        if other.add_field.is_some() {
+            self.add_field = other.add_field.clone();
         }
         if other.remove_field {
             self.remove_field = true;
@@ -787,6 +804,29 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
     let object = value.as_object()?;
     let name = object.get("name")?.as_str()?.to_string();
     let mut mutation = FieldMutation::new(name);
+    mutation.add_field = object.get("add_field").and_then(|value| {
+        let added = value.as_object()?;
+        let field_type = added
+            .get("field_type")
+            .or_else(|| added.get("fieldType"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("text")
+            .to_string();
+        let page = added
+            .get("page")
+            .and_then(json_u64)
+            .map(|page| page.min(u32::MAX as u64) as u32)
+            .unwrap_or(0);
+        let rect = added
+            .get("rect")
+            .and_then(json_rect)
+            .unwrap_or([0.0, 0.0, 100.0, 20.0]);
+        Some(AddedField {
+            field_type,
+            page,
+            rect,
+        })
+    });
     mutation.remove_field = object
         .get("remove_field")
         .and_then(serde_json::Value::as_bool)

@@ -1877,6 +1877,93 @@ var doc = {
     if (index && typeof index === "object") { index = index.nIndex; }
     return index >= 0 && index < __field_names.length ? __field_names[index] : null;
   },
+  addField: function (cName, cFieldType, nPageNum, oCoords) {
+    if (cName && typeof cName === "object") {
+      var options = cName;
+      cName = options.cName;
+      cFieldType = options.cFieldType;
+      nPageNum = options.nPageNum;
+      oCoords = options.oCoords || options.cCoords;
+    }
+    if (typeof cName !== "string" || cName === "") {
+      throw new Error("doc.addField: field name is required");
+    }
+    if (__resolveFieldName(cName) !== null) {
+      throw new Error("doc.addField: field already exists: " + cName);
+    }
+    var type = String(cFieldType === undefined || cFieldType === null ? "text" : cFieldType).toLowerCase();
+    var kind;
+    var flags = 0;
+    if (type === "text") { kind = "text"; }
+    else if (type === "button" || type === "checkbox") { kind = "button"; }
+    else if (type === "radio") { kind = "button"; flags = 1 << 15; }
+    else if (type === "pushbutton") { kind = "pushbutton"; flags = 1 << 16; }
+    else if (type === "combobox" || type === "combo") { kind = "combobox"; flags = 1 << 17; }
+    else if (type === "listbox") { kind = "listbox"; }
+    else if (type === "signature") { kind = "signature"; }
+    else { throw new Error("doc.addField: unsupported field type " + type); }
+    var page = nPageNum;
+    if (page && typeof page === "object") { page = page.nPage; }
+    if (page === undefined || page === null) { page = __current_page; }
+    page = Number(page);
+    if (!isFinite(page) || Math.floor(page) !== page || page < 0) {
+      throw new Error("doc.addField: invalid page number");
+    }
+    var rect = null;
+    if (Array.isArray(oCoords) && oCoords.length >= 4) {
+      rect = [Number(oCoords[0]), Number(oCoords[1]), Number(oCoords[2]), Number(oCoords[3])];
+    } else if (oCoords && typeof oCoords === "object") {
+      if (oCoords.left !== undefined && oCoords.bottom !== undefined &&
+          oCoords.right !== undefined && oCoords.top !== undefined) {
+        rect = [Number(oCoords.left), Number(oCoords.bottom),
+          Number(oCoords.right), Number(oCoords.top)];
+      } else if (oCoords.left !== undefined && oCoords.top !== undefined &&
+                 oCoords.width !== undefined && oCoords.height !== undefined) {
+        var pageHeight = 792;
+        if (__doc_meta.page_media_boxes && __doc_meta.page_media_boxes[page]) {
+          var box = __doc_meta.page_media_boxes[page];
+          pageHeight = Number(box[3]);
+        }
+        var left = Number(oCoords.left);
+        var top = pageHeight - Number(oCoords.top);
+        var width = Number(oCoords.width);
+        var height = Number(oCoords.height);
+        rect = [left, top - height, left + width, top];
+      }
+    }
+    if (rect === null) { rect = [0, 0, 100, 20]; }
+    for (var component = 0; component < 4; component++) {
+      if (!isFinite(rect[component])) {
+        throw new Error("doc.addField: invalid coordinates");
+      }
+    }
+    rect = [
+      Math.min(rect[0], rect[2]),
+      Math.min(rect[1], rect[3]),
+      Math.max(rect[0], rect[2]),
+      Math.max(rect[1], rect[3])
+    ];
+    if (rect[2] <= rect[0] || rect[3] <= rect[1]) {
+      throw new Error("doc.addField: coordinates must have positive width and height");
+    }
+    var entry = {
+      value: kind === "button" || kind === "pushbutton" ? "Off" : "",
+      kind: kind,
+      page: page,
+      flags: flags
+    };
+    if (kind === "button" && !(flags & (1 << 16))) {
+      entry.export_values = ["Yes"];
+    }
+    __fields[cName] = entry;
+    __field_names.push(cName);
+    var mutation = __fieldMutation(cName);
+    mutation.add_field = { field_type: kind, page: page, rect: rect.slice() };
+    mutation.flags = flags;
+    doc.numFields = __field_names.length;
+    __doc_dirty = true;
+    return __fieldObject(cName);
+  },
   removeField: function (cName) {
     var resolved = __resolveFieldName(cName);
     if (resolved === null) { return; }
