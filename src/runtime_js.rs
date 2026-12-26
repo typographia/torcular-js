@@ -1370,7 +1370,16 @@ function __fieldObject(name) {
     __clearFaceEntry(name, "icon_artworks", face);
     __markFace(name, "icons", face, __iconNameFromValue(icon));
   };
-  object.buttonImportIcon = function (cPath, nPave) {
+  object.buttonImportIcon = function (cPath, nFace) {
+    if (cPath !== null && cPath !== undefined && typeof cPath === "object") {
+      object.buttonSetIcon(cPath, nFace);
+      return;
+    }
+    if (typeof cPath === "string" && cPath.slice(0, 5).toLowerCase() === "data:" &&
+        __parseIconArtwork(cPath) !== null) {
+      object.buttonSetIcon(cPath, nFace);
+      return;
+    }
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, "unsupported");
   };
   object.signatureGetModifications = __unsupported("field.signatureGetModifications");

@@ -1336,6 +1336,57 @@ event.value = messages.join("|");
     }
 
     #[test]
+    fn button_import_icon_accepts_inline_artwork_and_keeps_paths_as_effects() {
+        use crate::{FieldEntry, FieldKind};
+        let event = FieldEvent::new("total", JsValue::Null);
+        let fields = [FieldEntry::new("button", JsValue::String("Off".to_string()))
+            .with_kind(FieldKind::PushButton)
+            .with_widgets(vec![
+                crate::FieldWidget::new(),
+                crate::FieldWidget::new(),
+            ])];
+        let script = r#"
+var button = getField("button");
+button.buttonImportIcon({ name: "inline", format: "image/png", data: "data:image/png;base64,iVBORw0KGgo=" }, 1);
+button.buttonImportIcon("data:image/png;base64,iVBORw0KGgo=", 2);
+button.buttonImportIcon("/icons/logo.png", 0);
+event.value = [button.buttonGetIcon(1) ? button.buttonGetIcon(1).name : "",
+  button.buttonGetIcon(2)].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("inline,data:image/png;base64,iVBORw0KGgo=")
+        );
+        let mutation = result.mutations.iter().find(|m| m.name == "button").unwrap();
+        assert_eq!(mutation.icon_artworks.len(), 2);
+        assert_eq!(mutation.icon_artworks[0].face, 1);
+        assert_eq!(mutation.icon_artworks[0].name.as_deref(), Some("inline"));
+        assert_eq!(mutation.icon_artworks[1].face, 2);
+        assert_eq!(mutation.icon_artworks[1].format, "png");
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "buttonImportIcon"
+                && effect.target.as_deref() == Some("/icons/logo.png")
+                && effect.detail.as_deref() == Some("unsupported")
+        }));
+        assert_eq!(
+            result
+                .effects
+                .iter()
+                .filter(|effect| effect.kind == "buttonImportIcon")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
     fn widget_display_flags_are_independent_of_the_field_flags() {
         use crate::{FieldEntry, FieldWidget};
         let event = FieldEvent::new("total", JsValue::Null);
