@@ -1149,6 +1149,33 @@ event.value = [xfdf, fdf].join("\n---\n");
     }
 
     #[test]
+    fn doc_get_print_params_returns_mutable_defaults() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var pp = doc.getPrintParams();
+var before = [pp.printAll, pp.startPage, pp.endPage, pp.shrinkToFit,
+  pp.imageDPI, typeof pp.printerName].join(",");
+pp.printerName = "Printer";
+doc.print(pp);
+event.value = before + ":" + pp.printerName;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,0,2,true,150,string:Printer")
+        );
+        assert_eq!(result.effects[0].kind, "print");
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));

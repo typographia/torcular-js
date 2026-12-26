@@ -1945,6 +1945,30 @@ var doc = {
     }
     __recordEffect("print", null, detail);
   },
+  getPrintParams: function () {
+    return {
+      printerName: "",
+      fileName: "",
+      printToFile: false,
+      printAll: true,
+      startPage: 0,
+      endPage: Math.max(0, __num_pages - 1),
+      binaryOK: true,
+      shrinkToFit: true,
+      imageDPI: 150,
+      gradientDPI: 150,
+      jpgCompression: 0,
+      duplex: 0,
+      colorOverride: 0,
+      psLevel: 2,
+      downloadFarEastFonts: false,
+      PDFAutoRotate: true,
+      PDFCenterWindow: true,
+      PDFDuplex: 0,
+      PDFPrintRange: 0,
+      PDFUsePrinterDefaults: true
+    };
+  },
   exportAsXFDF: function (cPath, bAnnotations) {
     __recordEffect("exportAsXFDF", cPath === undefined ? null : cPath, !!bAnnotations);
   },
@@ -2035,7 +2059,7 @@ var __doc_unsupported = [
   "exportAsText",
   "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
   "addWatermarkFromFile", "addWatermarkFromText", "addWeblinks", "importIcon",
-  "getIcon", "getSound", "importSound", "getTemplate", "getPrintParams", "setPageBoxes"
+  "getIcon", "getSound", "importSound", "getTemplate", "setPageBoxes"
 ];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
