@@ -2251,6 +2251,7 @@ var doc = {
       if (page !== null && annotation.page !== page) { continue; }
       var flags = Number(annotation.flags) || 0;
       var color = annotation.color ? annotation.color.slice() : null;
+      var fillColor = annotation.fill_color ? annotation.fill_color.slice() : null;
       var quads = [];
       if (annotation.quad_points) {
         for (var quadIndex = 0; quadIndex < annotation.quad_points.length; quadIndex++) {
@@ -2276,6 +2277,7 @@ var doc = {
         hasAppearance: !!annotation.has_appearance,
         color: color,
         strokeColor: color ? color.slice() : null,
+        fillColor: fillColor ? fillColor.slice() : null,
         uri: annotation.uri === null || annotation.uri === undefined ? null : String(annotation.uri),
         borderWidth: annotation.border_width === null || annotation.border_width === undefined ? null : Number(annotation.border_width),
         borderStyle: annotation.border_style === null || annotation.border_style === undefined ? null : String(annotation.border_style),
@@ -2294,6 +2296,7 @@ var doc = {
           noView: source.noView, readOnly: source.readOnly,
           color: source.color ? source.color.slice() : null,
           strokeColor: source.strokeColor ? source.strokeColor.slice() : null,
+          fillColor: source.fillColor ? source.fillColor.slice() : null,
           uri: source.uri, borderWidth: source.borderWidth, borderStyle: source.borderStyle,
           borderDash: source.borderDash.slice(),
           borderRadii: source.borderRadii ? source.borderRadii.slice() : null,
@@ -2365,6 +2368,14 @@ var doc = {
         }
         var flagBits = source.flags >>> 0;
         var flagChanged = false;
+        if (props.fillColor !== undefined || props.interiorColor !== undefined) {
+          var nextFill = __annotationColor(props.fillColor !== undefined ? props.fillColor : props.interiorColor);
+          if (nextFill !== null || props.fillColor === null || props.interiorColor === null) {
+            source.fillColor = nextFill === null ? null : nextFill.slice();
+            if (nextFill !== null) { edit.fill_color = nextFill.slice(); }
+            changed = true;
+          }
+        }
         if (props.flags !== undefined) {
           var nextFlags = Number(props.flags);
           if (isFinite(nextFlags)) {

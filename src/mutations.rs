@@ -176,6 +176,8 @@ pub struct AnnotationEdit {
     pub contents: Option<String>,
     /// New `/C` colour.
     pub color: Option<[f64; 3]>,
+    /// New `/IC` interior/fill colour.
+    pub fill_color: Option<[f64; 3]>,
     /// New annotation `/F` flags.
     pub flags: Option<u32>,
     /// New `/T` author.
@@ -857,6 +859,13 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
             _ => None,
         }
     });
+    let fill_color = object.get("fill_color").and_then(json_color).and_then(|values| {
+        match values.len() {
+            1 => Some([values[0], values[0], values[0]]),
+            3 => Some([values[0], values[1], values[2]]),
+            _ => None,
+        }
+    });
     let flags = object
         .get("flags")
         .and_then(json_u64)
@@ -888,6 +897,7 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
     if rect.is_none()
         && contents.is_none()
         && color.is_none()
+        && fill_color.is_none()
         && flags.is_none()
         && author.is_none()
         && name.is_none()
@@ -904,6 +914,7 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         rect,
         contents,
         color,
+        fill_color,
         flags,
         author,
         name,

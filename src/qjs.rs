@@ -2071,6 +2071,7 @@ event.value = [info.signed, info.status, info.filter, info.subFilter, info.signe
                 flags: 2 | 4 | 64,
                 has_appearance: true,
                 color: Some([0.5, 0.25, 1.0]),
+                fill_color: Some([0.1, 0.2, 0.3]),
                 uri: None,
                 border_width: Some(1.5),
                 border_style: Some("dashed".to_string()),
@@ -2093,7 +2094,7 @@ var page0 = doc.getAnnots({ nPage: 0 });
 var page1 = doc.getAnnots(1);
 var first = all[0];
 first.setProps({ contents: "Edited", color: [0, 0.5, 1], flags: 2 });
-first.setProps({ print: true, noView: true, author: "Bob", name: "n2", subject: "Sub", opacity: 0.4, borderWidth: 2.5, borderStyle: "s" });
+first.setProps({ print: true, noView: true, author: "Bob", name: "n2", subject: "Sub", opacity: 0.4, borderWidth: 2.5, borderStyle: "s", fillColor: [0.9, 0.8, 0.7] });
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
@@ -2101,7 +2102,8 @@ event.value = [
   first.borderRadii.join(":"), first.quadPoints.length,
   page0.length, page1.length, page1[0].uri, page1[0].hidden,
   first.getProps().contents, first.id.join(":"), first.author, first.name,
-  first.borderWidth, first.borderStyle, first.subject, first.opacity
+  first.borderWidth, first.borderStyle, first.subject, first.opacity,
+  first.fillColor.join(",")
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2114,7 +2116,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
@@ -2130,6 +2132,7 @@ event.value = [
         assert_eq!(flag_edit.border_style.as_deref(), Some("solid"));
         assert_eq!(flag_edit.subject.as_deref(), Some("Sub"));
         assert_eq!(flag_edit.opacity, Some(0.4));
+        assert_eq!(flag_edit.fill_color, Some([0.9, 0.8, 0.7]));
     }
 
     #[test]

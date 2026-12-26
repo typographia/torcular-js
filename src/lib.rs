@@ -529,6 +529,7 @@ pub struct AnnotInfo {
     pub flags: u32,
     pub has_appearance: bool,
     pub color: Option<[f32; 3]>,
+    pub fill_color: Option<[f32; 3]>,
     pub uri: Option<String>,
     pub border_width: Option<f32>,
     pub border_style: Option<String>,
@@ -1852,6 +1853,16 @@ fn js_annotations_literal(annotations: &[AnnotInfo]) -> String {
         out.push_str(if annotation.has_appearance { "true" } else { "false" });
         out.push_str(", color: ");
         match annotation.color {
+            Some([red, green, blue]) => out.push_str(&format!(
+                "[{}, {}, {}]",
+                JsValue::Number(f64::from(red)).js_literal(),
+                JsValue::Number(f64::from(green)).js_literal(),
+                JsValue::Number(f64::from(blue)).js_literal()
+            )),
+            None => out.push_str("null"),
+        }
+        out.push_str(", fill_color: ");
+        match annotation.fill_color {
             Some([red, green, blue]) => out.push_str(&format!(
                 "[{}, {}, {}]",
                 JsValue::Number(f64::from(red)).js_literal(),
