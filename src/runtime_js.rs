@@ -1416,6 +1416,16 @@ function __wordIndex(value, method) {
   return index;
 }
 var __ocg_objects = null;
+var __ocg_mutations = [];
+function __markOcgState(name, state) {
+  for (var index = 0; index < __ocg_mutations.length; index++) {
+    if (__ocg_mutations[index].name === name) {
+      __ocg_mutations[index].state = !!state;
+      return;
+    }
+  }
+  __ocg_mutations.push({ name: name, state: !!state });
+}
 function __requireOcgs(method) {
   if (__ocgs === null || __ocgs === undefined) {
     throw new Error(method + " is not supported in this context: OCG data is unavailable");
@@ -1437,7 +1447,10 @@ function __ocgObjects() {
       Object.defineProperty(object, "state", {
         enumerable: true,
         get: function (source) { return function () { return !!source.state; }; }(entry),
-        set: function (source) { return function () { throw new Error("OCG.state is read-only"); }; }(entry)
+        set: function (source) { return function (value) {
+          source.state = !!value;
+          __markOcgState(source.name, source.state);
+        }; }(entry)
       });
       __ocg_objects.push(object);
     }
@@ -2482,7 +2495,8 @@ function __torcular_envelope() {
     alerts: __alerts,
     effects: __effects,
     calculateNow: !!__calculate_now,
-    mutations: mutations
+    mutations: mutations,
+    ocg_mutations: __ocg_mutations
   });
 }
 "##;

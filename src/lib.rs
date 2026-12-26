@@ -500,6 +500,13 @@ pub struct OcgInfo {
     pub state: bool,
 }
 
+/// One optional-content visibility change requested by a script.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OcgStateMutation {
+    pub name: String,
+    pub state: bool,
+}
+
 /// One widget control of a form field, for `field.getWidget(n)`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FieldWidget {
@@ -813,6 +820,8 @@ pub struct ActionResult {
     pub calculate_now: bool,
     /// Field and widget property mutations written by the script.
     pub mutations: Vec<FieldMutation>,
+    /// Optional-content visibility changes written by the script.
+    pub ocg_mutations: Vec<OcgStateMutation>,
 }
 
 impl ActionResult {
@@ -1441,6 +1450,21 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         .and_then(serde_json::Value::as_array)
         .map(|items| items.iter().filter_map(mutations::parse_mutation).collect())
         .unwrap_or_default();
+    let ocg_mutations = object
+        .get("ocg_mutations")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let entry = item.as_object()?;
+                    let name = entry.get("name")?.as_str()?.to_string();
+                    let state = entry.get("state")?.as_bool()?;
+                    Some(OcgStateMutation { name, state })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -1450,6 +1474,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             effects,
             calculate_now,
             mutations,
+            ocg_mutations,
         });
     }
     if kind.produces_value() {
@@ -1461,6 +1486,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             effects,
             calculate_now,
             mutations,
+            ocg_mutations,
         });
     }
     if kind.is_document_or_page() {
@@ -1472,6 +1498,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             effects,
             calculate_now,
             mutations,
+            ocg_mutations,
         });
     }
     Ok(ActionResult {
@@ -1482,6 +1509,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         effects,
         calculate_now,
         mutations,
+        ocg_mutations,
     })
 }
 
@@ -1501,6 +1529,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             effects: Vec::new(),
             calculate_now: false,
             mutations: Vec::new(),
+            ocg_mutations: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -1515,6 +1544,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             effects: Vec::new(),
             calculate_now: false,
             mutations: Vec::new(),
+            ocg_mutations: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -1525,6 +1555,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             effects: Vec::new(),
             calculate_now: false,
             mutations: Vec::new(),
+            ocg_mutations: Vec::new(),
         })
     }
 }

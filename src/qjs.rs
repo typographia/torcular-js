@@ -1258,8 +1258,9 @@ var before = [doc.getPageNumWords(0), doc.getPageNthWord(0, 0),
 var ocgs = doc.getOCGs();
 var ocgText = ocgs.map(function (o) { return o.name + "=" + o.state; }).join(",");
 var byName = doc.getOCGByName("Layer B");
-var readOnly = false;
-try { byName.state = true; } catch (e) { readOnly = true; }
+var beforeState = byName.state;
+byName.state = true;
+var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
 ["importAnFDF", "saveAs", "getDataObjectContents"].forEach(function (name) {
@@ -1280,7 +1281,7 @@ doc.gotoNamedDest("Here");
 doc.calculate = false;
 var calc = app.calculate;
 app.calculate = true;
-event.value = [before, ocgText, byName.name, byName.state, readOnly, missing,
+event.value = [before, ocgText, byName.name, beforeState, afterState, missing,
   unsupportedOk, appChecks, calc, doc.calculate].join("|");
 "#;
         let result = crate::run_action(
@@ -1294,6 +1295,13 @@ event.value = [before, ocgText, byName.name, byName.state, readOnly, missing,
         assert_eq!(
             result.value_string().as_deref(),
             Some("2,Hello,world,,1,1:2:3:2:1:4:3:4,0|Layer A=true,Layer B=false|Layer B|false|true|true|true|0,0,true,Full,true,true,1,2,3,Helvetica,true|false|true")
+        );
+        assert_eq!(
+            result.ocg_mutations,
+            vec![crate::OcgStateMutation {
+                name: "Layer B".to_string(),
+                state: true,
+            }]
         );
         assert!(result.effects.iter().any(|effect| {
             effect.kind == "mailForm"
