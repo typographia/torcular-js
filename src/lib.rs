@@ -34,7 +34,10 @@
 
 use std::fmt;
 
+mod mutations;
 mod runtime_js;
+
+pub use mutations::*;
 
 /// Longest PDF script accepted by [`action_program`].  Fields scripts are
 /// small; the cap keeps a hostile document from turning formatting into a
@@ -747,6 +750,8 @@ pub struct ActionResult {
     pub effects: Vec<ActionEffect>,
     /// True when the script called `doc.calculateNow()` or `doc.resetForm()`.
     pub calculate_now: bool,
+    /// Field and widget property mutations written by the script.
+    pub mutations: Vec<FieldMutation>,
 }
 
 impl ActionResult {
@@ -1291,6 +1296,11 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         .get("calculateNow")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
+    let mutations = object
+        .get("mutations")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().filter_map(mutations::parse_mutation).collect())
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -1299,6 +1309,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             alerts,
             effects,
             calculate_now,
+            mutations,
         });
     }
     if kind.produces_value() {
@@ -1309,6 +1320,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             alerts,
             effects,
             calculate_now,
+            mutations,
         });
     }
     if kind.is_document_or_page() {
@@ -1319,6 +1331,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             alerts,
             effects,
             calculate_now,
+            mutations,
         });
     }
     Ok(ActionResult {
@@ -1328,6 +1341,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         alerts,
         effects,
         calculate_now,
+        mutations,
     })
 }
 
@@ -1346,6 +1360,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             alerts: Vec::new(),
             effects: Vec::new(),
             calculate_now: false,
+            mutations: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -1359,6 +1374,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             alerts: Vec::new(),
             effects: Vec::new(),
             calculate_now: false,
+            mutations: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -1368,6 +1384,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             alerts: Vec::new(),
             effects: Vec::new(),
             calculate_now: false,
+            mutations: Vec::new(),
         })
     }
 }

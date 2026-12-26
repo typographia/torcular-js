@@ -8,9 +8,96 @@ pub(crate) const RUNTIME_JS: &str = r##"var __alerts = [];
 var __updates = Object.create(null);
 var __field_cache = Object.create(null);
 var __effects = [];
+var __mutations = Object.create(null);
 var __calculate_now = false;
 var __doc_dirty = (typeof __initial_dirty !== "undefined") ? !!__initial_dirty : false;
 var __timer_id = 0;
+function __fieldMutation(name) {
+  var mutation = __mutations[name];
+  if (mutation === undefined) {
+    mutation = {};
+    __mutations[name] = mutation;
+  }
+  return mutation;
+}
+function __normalizeColor(value) {
+  if (value === null || value === undefined) { return null; }
+  if (typeof value === "number") { return isFinite(value) ? [value] : null; }
+  if (!Array.isArray(value) || value.length === 0) { return null; }
+  var start = 0;
+  if (typeof value[0] === "string") {
+    if (value[0].toUpperCase() === "T") { return null; }
+    start = 1;
+  }
+  var result = [];
+  for (var index = start; index < value.length; index++) {
+    var component = Number(value[index]);
+    if (!isFinite(component)) { return null; }
+    result.push(component);
+  }
+  return result.length > 0 ? result : null;
+}
+function __markFlags(name, entry) {
+  __fieldMutation(name).flags = entry.flags || 0;
+}
+function __markItems(name, entry) {
+  var items = [];
+  var list = entry.items || [];
+  for (var index = 0; index < list.length; index++) {
+    items.push({
+      export: list[index].exportValue === null || list[index].exportValue === undefined
+        ? "" : String(list[index].exportValue),
+      display: list[index].displayValue === null || list[index].displayValue === undefined
+        ? "" : String(list[index].displayValue)
+    });
+  }
+  __fieldMutation(name).items = items;
+}
+function __markSelection(name, entry) {
+  var mutation = __fieldMutation(name);
+  if (Array.isArray(entry.currentValueIndices)) {
+    mutation.selected_indices = entry.currentValueIndices.slice();
+  } else if (typeof entry.currentValueIndices === "number" && entry.currentValueIndices >= 0) {
+    mutation.selected_indices = [entry.currentValueIndices];
+  } else {
+    mutation.selected_indices = [];
+  }
+}
+function __markExports(name, entry) {
+  var values = __exportValues(entry);
+  var result = [];
+  for (var index = 0; index < values.length; index++) {
+    result.push(values[index] === null || values[index] === undefined ? "" : String(values[index]));
+  }
+  __fieldMutation(name).export_values = result;
+}
+function __markFace(name, key, face, value) {
+  var mutation = __fieldMutation(name);
+  var list = mutation[key];
+  if (!list) { list = mutation[key] = []; }
+  var next = [];
+  for (var index = 0; index < list.length; index++) {
+    if (list[index].face !== face) { next.push(list[index]); }
+  }
+  if (value !== null && value !== undefined) {
+    next.push({ face: face, value: String(value) });
+  }
+  mutation[key] = next;
+}
+function __markWidget(name, index, key, value) {
+  var mutation = __fieldMutation(name);
+  var widgets = mutation.widgets;
+  if (!widgets) { widgets = mutation.widgets = []; }
+  var widget = null;
+  for (var cursor = 0; cursor < widgets.length; cursor++) {
+    if (widgets[cursor].index === index) { widget = widgets[cursor]; break; }
+  }
+  if (widget === null) {
+    widget = { index: index };
+    widgets.push(widget);
+  }
+  widget[key] = value;
+}
 function __recordEffect(kind, target, detail) {
   __effects.push({
     kind: kind === null || kind === undefined ? "" : String(kind),
@@ -24,11 +111,12 @@ function __entryFlag(entry, bit) {
 function __entryFlagProp(entry, name, bit) {
   return entry && entry[name] !== undefined ? !!entry[name] : __entryFlag(entry, bit);
 }
-function __setEntryFlagProp(entry, name, bit, value) {
+function __setEntryFlagProp(fieldName, entry, name, bit, value) {
   entry[name] = !!value;
   var flags = entry.flags || 0;
   if (value) { entry.flags = flags | (1 << bit); }
   else { entry.flags = flags & ~(1 << bit); }
+  __markFlags(fieldName, entry);
 }
 function __typeOfKind(kind) {
   switch (kind) {
@@ -268,6 +356,7 @@ function __resetForm(aFields) {
     if (__isChoice(entry)) {
       __ensureChoiceState(entry);
       entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+      __markSelection(name, entry);
     }
     __setFieldValue(name, value, name === __current_name);
   }
@@ -305,11 +394,11 @@ function __fieldObject(name) {
         __ensureChoiceState(entry);
         var items = entry.items;
         if (Array.isArray(value) && entry.multipleSelection) {
-          var indices = [];
+          var valueIndices = [];
           for (var index = 0; index < items.length; index++) {
-            if (value.indexOf(items[index].exportValue) !== -1) { indices.push(index); }
+            if (value.indexOf(items[index].exportValue) !== -1) { valueIndices.push(index); }
           }
-          entry.currentValueIndices = indices;
+          entry.currentValueIndices = valueIndices;
         } else {
           var single = Array.isArray(value) ? value[0] : value;
           for (var index = 0; index < items.length; index++) {
@@ -319,6 +408,7 @@ function __fieldObject(name) {
             }
           }
         }
+        __markSelection(name, entry);
       }
     }
   });
@@ -344,52 +434,53 @@ function __fieldObject(name) {
     set: function (value) {
       entry.default_value = value;
       entry.has_default = true;
+      __fieldMutation(name).default_value = value === null || value === undefined ? "" : String(value);
     }
   });
   Object.defineProperty(object, "readonly", {
     enumerable: true,
     get: function () { return entry.readonly !== undefined ? !!entry.readonly : __entryFlag(entry, 0); },
-    set: function (value) { __setEntryFlagProp(entry, "readonly", 0, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "readonly", 0, value); }
   });
   Object.defineProperty(object, "required", {
     enumerable: true,
     get: function () { return entry.required !== undefined ? !!entry.required : __entryFlag(entry, 1); },
-    set: function (value) { __setEntryFlagProp(entry, "required", 1, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "required", 1, value); }
   });
   Object.defineProperty(object, "multiline", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "multiline", 12); },
-    set: function (value) { __setEntryFlagProp(entry, "multiline", 12, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "multiline", 12, value); }
   });
   Object.defineProperty(object, "password", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "password", 13); },
-    set: function (value) { __setEntryFlagProp(entry, "password", 13, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "password", 13, value); }
   });
   Object.defineProperty(object, "fileSelect", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "fileSelect", 20); },
-    set: function (value) { __setEntryFlagProp(entry, "fileSelect", 20, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "fileSelect", 20, value); }
   });
   Object.defineProperty(object, "doNotSpellCheck", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "doNotSpellCheck", 22); },
-    set: function (value) { __setEntryFlagProp(entry, "doNotSpellCheck", 22, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "doNotSpellCheck", 22, value); }
   });
   Object.defineProperty(object, "doNotScroll", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "doNotScroll", 23); },
-    set: function (value) { __setEntryFlagProp(entry, "doNotScroll", 23, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "doNotScroll", 23, value); }
   });
   Object.defineProperty(object, "comb", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "comb", 24); },
-    set: function (value) { __setEntryFlagProp(entry, "comb", 24, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "comb", 24, value); }
   });
   Object.defineProperty(object, "editable", {
     enumerable: true,
     get: function () { return __entryFlagProp(entry, "editable", 18); },
-    set: function (value) { __setEntryFlagProp(entry, "editable", 18, value); }
+    set: function (value) { __setEntryFlagProp(name, entry, "editable", 18, value); }
   });
   Object.defineProperty(object, "charLimit", {
     enumerable: true,
@@ -397,6 +488,7 @@ function __fieldObject(name) {
     set: function (value) {
       if (typeof value !== "number") { throw new Error("Invalid argument value"); }
       entry.max_len = Math.max(0, Math.floor(value));
+      __fieldMutation(name).max_len = entry.max_len;
     }
   });
   Object.defineProperty(object, "alignment", {
@@ -406,10 +498,11 @@ function __fieldObject(name) {
       if (typeof value === "string") {
         var lower = value.toLowerCase();
         entry.alignment = lower === "center" ? 1 : lower === "right" ? 2 : 0;
-        return;
+      } else {
+        var number = Math.floor(Number(value));
+        entry.alignment = isFinite(number) ? Math.min(2, Math.max(0, number)) : 0;
       }
-      var number = Math.floor(Number(value));
-      entry.alignment = isFinite(number) ? Math.min(2, Math.max(0, number)) : 0;
+      __fieldMutation(name).alignment = entry.alignment;
     }
   });
   Object.defineProperty(object, "textFont", {
@@ -418,7 +511,10 @@ function __fieldObject(name) {
       if (entry.text_font !== undefined) { return entry.text_font; }
       return __parseDefaultAppearance(entry).font;
     },
-    set: function (value) { entry.text_font = value === null || value === undefined ? "" : String(value); }
+    set: function (value) {
+      entry.text_font = value === null || value === undefined ? "" : String(value);
+      __fieldMutation(name).text_font = entry.text_font;
+    }
   });
   Object.defineProperty(object, "textSize", {
     enumerable: true,
@@ -426,8 +522,28 @@ function __fieldObject(name) {
       if (entry.text_size !== undefined) { return entry.text_size; }
       return __parseDefaultAppearance(entry).size;
     },
-    set: function (value) { entry.text_size = Number(value) || 0; }
+    set: function (value) {
+      entry.text_size = Number(value) || 0;
+      __fieldMutation(name).text_size = entry.text_size;
+    }
   });
+  function __defineFieldColorProp(prop, storage, mutationKey) {
+    Object.defineProperty(object, prop, {
+      enumerable: true,
+      get: function () { return entry[storage] !== undefined ? entry[storage] : null; },
+      set: function (value) {
+        var color = __normalizeColor(value);
+        if (color === null) { return; }
+        entry[storage] = color;
+        __fieldMutation(name)[mutationKey] = color;
+      }
+    });
+  }
+  __defineFieldColorProp("textColor", "text_color", "text_color");
+  __defineFieldColorProp("fillColor", "fill_color", "fill_color");
+  __defineFieldColorProp("backgroundColor", "fill_color", "fill_color");
+  __defineFieldColorProp("strokeColor", "stroke_color", "stroke_color");
+  __defineFieldColorProp("borderColor", "border_color", "border_color");
   Object.defineProperty(object, "richText", {
     enumerable: true,
     get: function () { return __entryRichText(entry); },
@@ -436,14 +552,25 @@ function __fieldObject(name) {
       var flags = entry.flags || 0;
       if (value) { entry.flags = flags | (1 << 25); }
       else { entry.flags = flags & ~(1 << 25); }
+      __markFlags(name, entry);
     }
   });
   Object.defineProperty(object, "richValue", {
     enumerable: true,
     get: function () { return __entryRichValue(entry); },
     set: function (value) {
-      if (value === null || value === undefined) { entry.richValue = []; return; }
+      if (value === null || value === undefined) {
+        entry.richValue = [];
+        __fieldMutation(name).rich_value = [];
+        return;
+      }
       entry.richValue = Array.isArray(value) ? value.slice() : [value];
+      var segments = [];
+      for (var index = 0; index < entry.richValue.length; index++) {
+        segments.push(entry.richValue[index] === null || entry.richValue[index] === undefined
+          ? "" : String(entry.richValue[index]));
+      }
+      __fieldMutation(name).rich_value = segments;
     }
   });
   Object.defineProperty(object, "exportValues", {
@@ -456,6 +583,7 @@ function __fieldObject(name) {
         result.push(values[index] === null || values[index] === undefined ? "" : String(values[index]));
       }
       entry.export_values = result;
+      __markExports(name, entry);
       if (entry.kind === "button") {
         var current = String(__fieldValue(entry));
         if (current !== "" && current !== "Off" && result.indexOf(current) === -1) {
@@ -476,7 +604,12 @@ function __fieldObject(name) {
     },
     set: function (value) {
       if (!__isChoice(entry)) { return; }
-      __ensureChoiceState(entry).multipleSelection = !!value;
+      __ensureChoiceState(entry);
+      __setEntryFlagProp(name, entry, "multipleSelection", 21, value);
+      if (!value && Array.isArray(entry.currentValueIndices)) {
+        entry.currentValueIndices = entry.currentValueIndices.length > 0 ? entry.currentValueIndices[0] : 0;
+        __markSelection(name, entry);
+      }
     }
   });
   Object.defineProperty(object, "numItems", {
@@ -516,9 +649,11 @@ function __fieldObject(name) {
           values.push(items[indices[index]].exportValue);
         }
         __setFieldValue(name, values, name === __current_name);
+        __markSelection(name, entry);
       } else if (indices.length > 0) {
         entry.currentValueIndices = indices[0];
         __setFieldValue(name, items[indices[0]].exportValue, name === __current_name);
+        __markSelection(name, entry);
       }
     }
   });
@@ -561,12 +696,16 @@ function __fieldObject(name) {
     }
     entry.items = items;
     entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+    __markItems(name, entry);
+    __markSelection(name, entry);
   };
   object.clearItems = function () {
     if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
     __ensureChoiceState(entry);
     entry.items = [];
     entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+    __markItems(name, entry);
+    __markSelection(name, entry);
   };
   object.insertItemAt = function (cName, cExport, nIdx) {
     if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
@@ -592,6 +731,8 @@ function __fieldObject(name) {
     } else if (entry.currentValueIndices >= index) {
       entry.currentValueIndices += 1;
     }
+    __markItems(name, entry);
+    __markSelection(name, entry);
   };
   object.deleteItemAt = function (nIdx) {
     if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
@@ -622,6 +763,8 @@ function __fieldObject(name) {
     } else if (entry.currentValueIndices > index) {
       entry.currentValueIndices -= 1;
     }
+    __markItems(name, entry);
+    __markSelection(name, entry);
   };
   object.checkThisBox = function (nWidget, bCheckIt) {
     if (entry.kind !== "button") { return; }
@@ -696,6 +839,67 @@ function __fieldObject(name) {
         object.value = value;
       }
     });
+    Object.defineProperty(widget, "caption", {
+      enumerable: true,
+      get: function () {
+        if (entry.widget_captions && entry.widget_captions[index] !== undefined) {
+          return entry.widget_captions[index];
+        }
+        if (entry.button_captions && entry.button_captions[0] !== undefined) {
+          return entry.button_captions[0];
+        }
+        return "";
+      },
+      set: function (value) {
+        var caption = value === null || value === undefined ? "" : String(value);
+        if (!entry.widget_captions) { entry.widget_captions = []; }
+        entry.widget_captions[index] = caption;
+        __markWidget(name, index, "caption", caption);
+      }
+    });
+    function __defineWidgetColorProp(prop, storage, mutationKey) {
+      Object.defineProperty(widget, prop, {
+        enumerable: true,
+        get: function () {
+          return entry[storage] && entry[storage][index] !== undefined ? entry[storage][index] : null;
+        },
+        set: function (value) {
+          var color = __normalizeColor(value);
+          if (color === null) { return; }
+          if (!entry[storage]) { entry[storage] = []; }
+          entry[storage][index] = color;
+          __markWidget(name, index, mutationKey, color);
+        }
+      });
+    }
+    __defineWidgetColorProp("color", "widget_colors", "color");
+    __defineWidgetColorProp("textColor", "widget_colors", "color");
+    __defineWidgetColorProp("fillColor", "widget_backgrounds", "background");
+    __defineWidgetColorProp("backgroundColor", "widget_backgrounds", "background");
+    __defineWidgetColorProp("background", "widget_backgrounds", "background");
+    __defineWidgetColorProp("strokeColor", "widget_borders", "border_color");
+    __defineWidgetColorProp("borderColor", "widget_borders", "border_color");
+    __defineWidgetColorProp("border", "widget_borders", "border_color");
+    Object.defineProperty(widget, "exportValue", {
+      enumerable: true,
+      get: function () {
+        var exports = __exportValues(entry);
+        return index < exports.length ? exports[index] : "";
+      },
+      set: function (value) {
+        var exports = __exportValues(entry).slice();
+        while (exports.length <= index) { exports.push(""); }
+        exports[index] = value === null || value === undefined ? "" : String(value);
+        entry.export_values = exports;
+        __markExports(name, entry);
+        if (entry.kind === "button") {
+          var current = String(__fieldValue(entry));
+          if (current !== "" && current !== "Off" && exports.indexOf(current) === -1) {
+            __setFieldValue(name, "Off", name === __current_name);
+          }
+        }
+      }
+    });
     widgetCache[index] = widget;
     return widget;
   };
@@ -727,12 +931,22 @@ function __fieldObject(name) {
   object.buttonSetCaption = function (cCaption, nFace) {
     var face = __faceIndex(nFace);
     if (!entry.button_captions) { entry.button_captions = []; }
-    entry.button_captions[face] = cCaption === null || cCaption === undefined ? "" : String(cCaption);
+    var caption = cCaption === null || cCaption === undefined ? "" : String(cCaption);
+    entry.button_captions[face] = caption;
+    __markFace(name, "captions", face, caption);
   };
   object.buttonSetIcon = function (oIcon, nFace) {
     var face = __faceIndex(nFace);
     if (!entry.button_icons) { entry.button_icons = []; }
-    entry.button_icons[face] = oIcon === undefined ? null : oIcon;
+    var icon = oIcon === undefined || oIcon === null ? null : oIcon;
+    entry.button_icons[face] = icon;
+    var value = null;
+    if (icon !== null) {
+      if (typeof icon === "string") { value = icon; }
+      else if (typeof icon === "object" && typeof icon.name === "string") { value = icon.name; }
+      else { value = String(icon); }
+    }
+    __markFace(name, "icons", face, value);
   };
   object.buttonImportIcon = function (cPath, nPave) {
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, nPave === undefined ? null : nPave);
@@ -1636,6 +1850,13 @@ function __torcular_envelope() {
     }
     updates.push({ name: name, value: value });
   }
+  var mutations = [];
+  for (var mutationName in __mutations) {
+    if (!Object.prototype.hasOwnProperty.call(__mutations, mutationName)) { continue; }
+    var mutation = __mutations[mutationName];
+    mutation.name = mutationName;
+    mutations.push(mutation);
+  }
   var result = event.value;
   if (result === undefined) { result = null; }
   return "TJS1:" + JSON.stringify({
@@ -1644,7 +1865,8 @@ function __torcular_envelope() {
     updates: updates,
     alerts: __alerts,
     effects: __effects,
-    calculateNow: !!__calculate_now
+    calculateNow: !!__calculate_now,
+    mutations: mutations
   });
 }
 "##;
