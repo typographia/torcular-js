@@ -1626,6 +1626,32 @@ var doc = {
     if (rotations && index < rotations.length) { return Number(rotations[index]); }
     return null;
   },
+  getPageBox: function (cBox, nPage) {
+    if (typeof cBox === "number") {
+      nPage = cBox;
+      cBox = "Crop";
+    }
+    if (cBox && typeof cBox === "object") {
+      nPage = cBox.nPage !== undefined ? cBox.nPage : cBox.pageNum;
+      cBox = cBox.cBox;
+    }
+    if (cBox === undefined || cBox === null) { cBox = "Crop"; }
+    if (nPage === undefined || nPage === null) { nPage = __current_page; }
+    if (nPage && typeof nPage === "object") {
+      nPage = nPage.nPage !== undefined ? nPage.nPage : nPage.pageNum;
+    }
+    var index = Math.floor(Number(nPage));
+    if (!isFinite(index) || index < 0) { return null; }
+    var name = String(cBox).toLowerCase();
+    var boxes = null;
+    if (name.indexOf("media") === 0) { boxes = __doc_meta.page_media_boxes; }
+    else if (name.indexOf("crop") === 0 || name.indexOf("trim") === 0 ||
+             name.indexOf("bleed") === 0 || name.indexOf("art") === 0) {
+      boxes = __doc_meta.page_crop_boxes;
+    }
+    if (!boxes || index >= boxes.length) { return null; }
+    return boxes[index].slice();
+  },
   syncAnnotScan: function () {},
   getPageNumWords: function (nPage) {
     return __pageWordsFor(nPage, "doc.getPageNumWords").length;

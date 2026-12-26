@@ -219,6 +219,10 @@ pub struct DocumentMeta {
     pub page_labels: Vec<String>,
     /// Effective `/Rotate` value per page in degrees.
     pub page_rotations: Vec<i32>,
+    /// MediaBox per page as `[left, top, right, bottom]` in PDF points.
+    pub page_media_boxes: Vec<[f64; 4]>,
+    /// CropBox per page as `[left, top, right, bottom]` in PDF points.
+    pub page_crop_boxes: Vec<[f64; 4]>,
 }
 
 /// Which `/AA` entry (or XFA script) is being run.
@@ -1139,7 +1143,11 @@ fn action_program_inner(
         }
         program.push_str(&rotation.to_string());
     }
-    program.push_str("] };\nvar __initial_dirty = ");
+    program.push_str("], page_media_boxes: ");
+    program.push_str(&js_page_boxes(&event.document.page_media_boxes));
+    program.push_str(", page_crop_boxes: ");
+    program.push_str(&js_page_boxes(&event.document.page_crop_boxes));
+    program.push_str(" };\nvar __initial_dirty = ");
     program.push_str(if event.document.dirty {
         "true"
     } else {
@@ -1262,6 +1270,25 @@ fn js_string_array(values: &[String]) -> String {
             out.push_str(", ");
         }
         out.push_str(&JsValue::String(value.clone()).js_literal());
+    }
+    out.push(']');
+    out
+}
+
+fn js_page_boxes(boxes: &[[f64; 4]]) -> String {
+    let mut out = String::from("[");
+    for (index, page_box) in boxes.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push('[');
+        for (component_index, component) in page_box.iter().enumerate() {
+            if component_index > 0 {
+                out.push_str(", ");
+            }
+            out.push_str(&JsValue::Number(*component).js_literal());
+        }
+        out.push(']');
     }
     out.push(']');
     out
@@ -1988,6 +2015,8 @@ mod tests {
             dirty: true,
             page_labels: vec!["i".to_string(), "1".to_string()],
             page_rotations: vec![0, 90],
+            page_media_boxes: vec![[0.0, 792.0, 612.0, 0.0]],
+            page_crop_boxes: vec![[0.0, 792.0, 600.0, 0.0]],
         };
         let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
