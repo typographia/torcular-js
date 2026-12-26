@@ -910,6 +910,18 @@ pub struct ActionEffect {
     pub detail: Option<String>,
 }
 
+/// One page-box edit requested by `doc.setPageBoxes`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PageBoxEdit {
+    /// Canonical box name (`Media`, `Crop`, `Trim`, `Bleed`, `Art`).
+    pub box_name: String,
+    /// Zero-based inclusive page range.
+    pub start: u32,
+    pub end: u32,
+    /// PDF rectangle `[left, bottom, right, top]` in points.
+    pub rect: [f64; 4],
+}
+
 /// Result of running one field action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
@@ -933,6 +945,8 @@ pub struct ActionResult {
     /// Document `/Info` edits written through `doc.info` (`creation_date` /
     /// `modification_date` keys match [`DocumentMeta`]).
     pub info_edits: Vec<(String, String)>,
+    /// Page box edits requested through `doc.setPageBoxes`.
+    pub page_box_edits: Vec<PageBoxEdit>,
 }
 
 impl ActionResult {
@@ -1742,6 +1756,32 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let page_box_edits = object
+        .get("page_box_edits")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let entry = item.as_object()?;
+                    let box_name = entry.get("box_name")?.as_str()?.to_string();
+                    let start = entry.get("start").and_then(serde_json::Value::as_u64)? as u32;
+                    let end = entry.get("end").and_then(serde_json::Value::as_u64)? as u32;
+                    let rect = entry.get("rect")?.as_array()?;
+                    if rect.len() < 4 {
+                        return None;
+                    }
+                    let number = |index: usize| rect[index].as_f64();
+                    Some(PageBoxEdit {
+                        box_name,
+                        start,
+                        end,
+                        rect: [number(0)?, number(1)?, number(2)?, number(3)?],
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -1753,6 +1793,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             mutations,
             ocg_mutations,
             info_edits,
+            page_box_edits,
         });
     }
     if kind.produces_value() {
@@ -1766,6 +1807,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             mutations,
             ocg_mutations,
             info_edits,
+            page_box_edits,
         });
     }
     if kind.is_document_or_page() {
@@ -1779,6 +1821,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             mutations,
             ocg_mutations,
             info_edits,
+            page_box_edits,
         });
     }
     Ok(ActionResult {
@@ -1791,6 +1834,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         mutations,
         ocg_mutations,
         info_edits,
+        page_box_edits,
     })
 }
 
@@ -1812,6 +1856,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
+            page_box_edits: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -1828,6 +1873,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
+            page_box_edits: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -1840,6 +1886,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
             info_edits: Vec::new(),
+            page_box_edits: Vec::new(),
         })
     }
 }

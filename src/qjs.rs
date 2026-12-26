@@ -1149,6 +1149,35 @@ event.value = [xfdf, fdf].join("\n---\n");
     }
 
     #[test]
+    fn doc_set_page_boxes_normalizes_and_records_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var good = doc.setPageBoxes("Crop", 0, 1, [600, 20, 10, 780]);
+var unnamed = doc.setPageBoxes(null, 0, 0, [0, 0, 100, 100]);
+var badBox = doc.setPageBoxes("Nope", 0, 0, [0, 0, 100, 100]);
+var badRange = doc.setPageBoxes("Crop", 2, 1, [0, 0, 100, 100]);
+var empty = doc.setPageBoxes("Media", 0, 0, [10, 10, 10, 10]);
+event.value = [good, unnamed, badBox, badRange, empty].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,false,false,false"));
+        assert_eq!(result.page_box_edits.len(), 2);
+        assert_eq!(result.page_box_edits[0].box_name, "Crop");
+        assert_eq!(result.page_box_edits[0].start, 0);
+        assert_eq!(result.page_box_edits[0].end, 1);
+        assert_eq!(result.page_box_edits[0].rect, [10.0, 20.0, 600.0, 780.0]);
+        assert_eq!(result.page_box_edits[1].box_name, "Crop");
+    }
+
+    #[test]
     fn doc_info_setters_record_metadata_edits() {
         use crate::DocumentMeta;
         let meta = DocumentMeta {
@@ -1628,7 +1657,7 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["extractPages", "deletePages", "setPageBoxes"].forEach(function (name) {
+["extractPages", "deletePages", "insertPages"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {

@@ -9,6 +9,7 @@ var __updates = Object.create(null);
 var __field_cache = Object.create(null);
 var __effects = [];
 var __info_edits = Object.create(null);
+var __page_box_edits = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
 var __calculate_now = false;
@@ -1899,6 +1900,36 @@ var doc = {
     if (!boxes || index >= boxes.length) { return null; }
     return boxes[index].slice();
   },
+  setPageBoxes: function (cBox, nStart, nEnd, aBox) {
+    var name = String(cBox === undefined || cBox === null ? "Crop" : cBox).toLowerCase();
+    var key = null;
+    if (name.indexOf("media") === 0) { key = "Media"; }
+    else if (name.indexOf("crop") === 0) { key = "Crop"; }
+    else if (name.indexOf("trim") === 0) { key = "Trim"; }
+    else if (name.indexOf("bleed") === 0) { key = "Bleed"; }
+    else if (name.indexOf("art") === 0) { key = "Art"; }
+    if (key === null) { return false; }
+    var start = Math.floor(Number(nStart));
+    var end = Math.floor(Number(nEnd));
+    if (!isFinite(start) || !isFinite(end) || start < 0 || end < start) { return false; }
+    if (!Array.isArray(aBox) || aBox.length < 4) { return false; }
+    var values = [];
+    for (var index = 0; index < 4; index++) {
+      var value = Number(aBox[index]);
+      if (!isFinite(value)) { return false; }
+      values.push(value);
+    }
+    var left = Math.min(values[0], values[2]);
+    var right = Math.max(values[0], values[2]);
+    var top = Math.max(values[1], values[3]);
+    var bottom = Math.min(values[1], values[3]);
+    if (right <= left || top <= bottom) { return false; }
+    __page_box_edits.push({
+      box_name: key, start: start, end: end,
+      rect: [left, bottom, right, top]
+    });
+    return true;
+  },
   getPageBoxes: function (cBox, nStart, nEnd) {
     if (cBox && typeof cBox === "object") {
       nEnd = cBox.nEnd !== undefined ? cBox.nEnd : cBox.end;
@@ -2180,8 +2211,7 @@ Object.defineProperty(app, "calculate", {
   set: function (value) { doc.calculate = value; }
 });
 var __doc_unsupported = [
-  "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages",
-  "setPageBoxes"
+  "extractPages", "insertPages", "deletePages", "movePage", "newPage", "replacePages"
 ];
 for (var __unsupportedIndex = 0; __unsupportedIndex < __doc_unsupported.length; __unsupportedIndex++) {
   doc[__doc_unsupported[__unsupportedIndex]] = __unsupported("doc." + __doc_unsupported[__unsupportedIndex]);
@@ -2969,7 +2999,8 @@ function __torcular_envelope() {
     calculateNow: !!__calculate_now,
     mutations: mutations,
     ocg_mutations: __ocg_mutations,
-    info_edits: __info_edits
+    info_edits: __info_edits,
+    page_box_edits: __page_box_edits
   });
 }
 "##;
