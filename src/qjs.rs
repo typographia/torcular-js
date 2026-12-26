@@ -1607,6 +1607,117 @@ event.value = [created, exported, deleted, doc.getLegalWarnings().length].join("
     }
 
     #[test]
+    fn missing_acrobat_doc_and_app_methods_record_explicit_effects() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var trusted = app.trustedFunction(function () { return 7; });
+var values = [
+  typeof doc.addAnnot, doc.addAnnot(),
+  typeof doc.addIcon, doc.addIcon("icon"),
+  typeof doc.addLink, doc.addLink(),
+  typeof doc.addRecipientListCryptFilter, doc.addRecipientListCryptFilter(),
+  typeof doc.addRequirement, doc.addRequirement(),
+  typeof doc.addScript, doc.addScript("x", true),
+  typeof doc.addThumbnails, doc.addThumbnails(),
+  typeof doc.colorConvertPage, doc.colorConvertPage(),
+  typeof doc.createDataObject, doc.createDataObject("d"),
+  typeof doc.createTemplate, doc.createTemplate({ cName: "t" }),
+  typeof doc.deleteSound, doc.deleteSound("s"),
+  typeof doc.embedDocAsDataObject, doc.embedDocAsDataObject({ cName: "e" }),
+  typeof doc.embedOutputIntent, doc.embedOutputIntent({ cName: "o" }),
+  typeof doc.encryptForRecipients, doc.encryptForRecipients(),
+  typeof doc.encryptUsingPolicy, doc.encryptUsingPolicy(),
+  typeof doc.exportXFAData, doc.exportXFAData("/tmp/x.xml"),
+  typeof doc.flattenPages, doc.flattenPages(0, 1),
+  typeof doc.getAnnot, doc.getAnnot(0, 0),
+  typeof doc.getAnnot3D, doc.getAnnot3D(0, 0),
+  typeof doc.getAnnots3D, doc.getAnnots3D(0).length,
+  typeof doc.getColorConvertAction, doc.getColorConvertAction(),
+  typeof doc.getDataObject, doc.getDataObject("d"),
+  typeof doc.getLinks, doc.getLinks().length,
+  typeof doc.getNthTemplate, doc.getNthTemplate(0),
+  typeof doc.getOCGOrder, doc.getOCGOrder().length,
+  typeof doc.getPageTransition, doc.getPageTransition(0),
+  typeof doc.removeDataObject, doc.removeDataObject("d"),
+  typeof doc.removeIcon, doc.removeIcon("i"),
+  typeof doc.removeLinks, doc.removeLinks(),
+  typeof doc.removeRequirement, doc.removeRequirement(),
+  typeof doc.removeScript, doc.removeScript(),
+  typeof doc.removeTemplate, doc.removeTemplate("t"),
+  typeof doc.removeThumbnails, doc.removeThumbnails(),
+  typeof doc.removeWeblinks, doc.removeWeblinks(),
+  typeof doc.scroll, doc.scroll(1, 2),
+  typeof doc.selectPageNthWord, doc.selectPageNthWord(0, 0, true),
+  typeof doc.setAction, doc.setAction("Mouse Up", "x"),
+  typeof doc.setDataObjectContents, doc.setDataObjectContents("d", "abc"),
+  typeof doc.setOCGOrder, doc.setOCGOrder([]),
+  typeof doc.setPageAction, doc.setPageAction(0, "Open", "x"),
+  typeof doc.setPageLabels, doc.setPageLabels(0, ["p"]),
+  typeof doc.setPageRotations, doc.setPageRotations(0, 1, 90),
+  typeof doc.setPageTabOrder, doc.setPageTabOrder(0),
+  typeof doc.setPageTransitions, doc.setPageTransitions([]),
+  typeof doc.spawnPageFromTemplate, doc.spawnPageFromTemplate("t"),
+  typeof doc.syncAnnotScan, doc.syncAnnotScan(),
+  typeof app.addMenuItem, app.addMenuItem({ cName: "m" }),
+  typeof app.addSubMenu, app.addSubMenu({ cName: "s" }),
+  typeof app.addToolButton, app.addToolButton({ cName: "b" }),
+  typeof app.removeToolButton, app.removeToolButton({ cName: "b" }),
+  typeof app.hideMenuItem, app.hideMenuItem("m"),
+  typeof app.hideToolbarButton, app.hideToolbarButton("b"),
+  typeof app.listMenuItems, app.listMenuItems().length,
+  typeof app.listToolbarButtons, app.listToolbarButtons().length,
+  typeof app.beginPriv, app.beginPriv() === undefined,
+  typeof app.endPriv, app.endPriv() === undefined,
+  typeof app.execDialog, app.execDialog({}) === null,
+  typeof app.goBack, app.goBack(),
+  typeof app.goForward, app.goForward(),
+  typeof app.newCollection, app.newCollection(),
+  typeof app.popUpMenu, app.popUpMenu(),
+  typeof app.popUpMenuEx, app.popUpMenuEx(),
+  typeof app.trustedFunction, trusted()
+].join(",");
+event.value = values;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        let value = result.value_string().unwrap();
+        let parts: Vec<&str> = value.split(',').collect();
+        for chunk in parts.chunks(2) {
+            assert_eq!(chunk.len(), 2);
+            if chunk[0] != "function" {
+                panic!("missing function in {:?}", chunk);
+            }
+        }
+        let kinds: Vec<&str> = result.effects.iter().map(|effect| effect.kind.as_str()).collect();
+        for expected in [
+            "addAnnot",
+            "addScript",
+            "exportXFAData",
+            "flattenPages",
+            "removeDataObject",
+            "setDataObjectContents",
+            "setPageRotations",
+            "setPageTransitions",
+            "addMenuItem",
+            "addToolButton",
+            "execDialog",
+        ] {
+            assert!(kinds.contains(&expected), "missing effect {expected}");
+        }
+        let script_effect = result.effects.iter().find(|effect| effect.kind == "addScript").unwrap();
+        assert_eq!(script_effect.target.as_deref(), Some("after"));
+        let menu_effect = result.effects.iter().find(|effect| effect.kind == "addMenuItem").unwrap();
+        assert_eq!(menu_effect.target.as_deref(), Some("m"));
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));

@@ -1816,7 +1816,49 @@ var app = {
   createDataObject: function (cName) {
     __recordEffect("createDataObject", cName === undefined ? null : String(cName), null);
     return false;
-  }
+  },
+  addMenuItem: function (oParams) {
+    __recordEffect("addMenuItem", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  addSubMenu: function (oParams) {
+    __recordEffect("addSubMenu", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  addToolButton: function (oParams) {
+    __recordEffect("addToolButton", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  removeToolButton: function (oParams) {
+    __recordEffect("removeToolButton", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  hideMenuItem: function (cName) {
+    __recordEffect("hideMenuItem", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  hideToolbarButton: function (cName) {
+    __recordEffect("hideToolbarButton", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  listMenuItems: function () { return []; },
+  listToolbarButtons: function () { return []; },
+  beginPriv: function () {},
+  endPriv: function () {},
+  execDialog: function () {
+    __recordEffect("execDialog", null, null);
+    return null;
+  },
+  goBack: function () { return false; },
+  goForward: function () { return false; },
+  newCollection: function () {
+    __recordEffect("newCollection", null, null);
+    return false;
+  },
+  popUpMenu: function () { return null; },
+  popUpMenuEx: function () { return null; },
+  trustedFunction: function (fn) { return typeof fn === "function" ? fn : null; },
+  trustPropagatorFunction: function (fn) { return typeof fn === "function" ? fn : null; }
 };
 Object.defineProperty(app, "plugins", {
   enumerable: true,
@@ -2679,6 +2721,107 @@ var doc = {
     return out;
   },
   calculateNow: function () { __calculate_now = true; },
+  addAnnot: function () { __recordEffect("addAnnot", null, null); return false; },
+  addIcon: function (cName) {
+    __recordEffect("addIcon", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  addLink: function () { __recordEffect("addLink", null, null); return false; },
+  addRecipientListCryptFilter: function () {
+    __recordEffect("addRecipientListCryptFilter", null, null);
+    return false;
+  },
+  addRequirement: function () { __recordEffect("addRequirement", null, null); return false; },
+  addScript: function (cScript, bAfter) {
+    __recordEffect("addScript", bAfter ? "after" : "before", null);
+    return false;
+  },
+  addThumbnails: function () { __recordEffect("addThumbnails", null, null); return false; },
+  colorConvertPage: function () { __recordEffect("colorConvertPage", null, null); return false; },
+  createDataObject: function (cName) {
+    __recordEffect("createDataObject", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  createTemplate: function (oParams) {
+    __recordEffect("createTemplate", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  deleteSound: function (cName) {
+    __recordEffect("deleteSound", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  embedDocAsDataObject: function (oParams) {
+    __recordEffect("embedDocAsDataObject", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  embedOutputIntent: function (oParams) {
+    __recordEffect("embedOutputIntent", oParams && typeof oParams === "object" ? (oParams.cName || null) : null, null);
+    return false;
+  },
+  encryptForRecipients: function () { __recordEffect("encryptForRecipients", null, null); return false; },
+  encryptUsingPolicy: function () { __recordEffect("encryptUsingPolicy", null, null); return false; },
+  exportXFAData: function (cPath) {
+    __recordEffect("exportXFAData", cPath === undefined ? null : cPath, null);
+    return false;
+  },
+  flattenPages: function (nStart, nEnd) {
+    __recordEffect("flattenPages",
+      nStart === undefined ? null : String(nStart),
+      nEnd === undefined ? null : String(nEnd));
+    return false;
+  },
+  getAnnot: function () { return null; },
+  getAnnot3D: function () { return null; },
+  getAnnots3D: function () { return []; },
+  getColorConvertAction: function () { return null; },
+  getDataObject: function () { return null; },
+  getLinks: function () { return []; },
+  getNthTemplate: function () { return null; },
+  getOCGOrder: function () { return []; },
+  getPageTransition: function () { return null; },
+  removeDataObject: function (cName) {
+    __recordEffect("removeDataObject", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  removeIcon: function (cName) {
+    __recordEffect("removeIcon", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  removeLinks: function () { __recordEffect("removeLinks", null, null); return false; },
+  removeRequirement: function () { __recordEffect("removeRequirement", null, null); return false; },
+  removeScript: function () { __recordEffect("removeScript", null, null); return false; },
+  removeTemplate: function () { __recordEffect("removeTemplate", null, null); return false; },
+  removeThumbnails: function () { __recordEffect("removeThumbnails", null, null); return false; },
+  removeWeblinks: function () { __recordEffect("removeWeblinks", null, null); return false; },
+  scroll: function (nX, nY) {
+    __recordEffect("scroll", nX === undefined ? null : String(nX), nY === undefined ? null : String(nY));
+  },
+  selectPageNthWord: function (nPage, nWord, bSelect) {
+    __recordEffect("selectPageNthWord",
+      nPage === undefined ? null : String(nPage),
+      nWord === undefined ? null : String(nWord));
+    return false;
+  },
+  setAction: function (cTrigger, cScript) {
+    __recordEffect("setAction", cTrigger === undefined ? null : String(cTrigger),
+      cScript === undefined ? null : String(cScript));
+    return false;
+  },
+  setDataObjectContents: function (cName) {
+    __recordEffect("setDataObjectContents", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
+  setPageAction: function () { __recordEffect("setPageAction", null, null); return false; },
+  setPageLabels: function () { __recordEffect("setPageLabels", null, null); return false; },
+  setPageRotations: function () { __recordEffect("setPageRotations", null, null); return false; },
+  setPageTabOrder: function () { __recordEffect("setPageTabOrder", null, null); return false; },
+  setPageTransitions: function () { __recordEffect("setPageTransitions", null, null); return false; },
+  spawnPageFromTemplate: function () {
+    __recordEffect("spawnPageFromTemplate", null, null);
+    return null;
+  },
+  syncAnnotScan: function () {},
   dirty: false,
   calculate: true,
   delay: false
