@@ -1559,6 +1559,54 @@ event.value = [saved, imported, exported, contents === null].join(",");
     }
 
     #[test]
+    fn data_object_and_ui_methods_record_explicit_effects() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var created = app.createDataObject("payload");
+var exported = doc.exportDataObject({ cName: "payload", cPath: "/tmp/payload.bin" });
+var deleted = doc.deleteDataObject("payload");
+doc.refresh();
+doc.bringToFront();
+doc.bringToBack();
+doc.setTimeOuts(false);
+event.value = [created, exported, deleted, doc.getLegalWarnings().length].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("false,false,false,0"));
+        let effects: Vec<(&str, Option<&str>, Option<&str>)> = result
+            .effects
+            .iter()
+            .map(|effect| {
+                (
+                    effect.kind.as_str(),
+                    effect.target.as_deref(),
+                    effect.detail.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            effects,
+            vec![
+                ("createDataObject", Some("payload"), None),
+                ("exportDataObject", Some("/tmp/payload.bin"), Some("payload")),
+                ("deleteDataObject", Some("payload"), None),
+                ("refresh", None, None),
+                ("bringToFront", None, None),
+                ("bringToBack", None, None),
+                ("setTimeOuts", None, Some("off")),
+            ]
+        );
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));

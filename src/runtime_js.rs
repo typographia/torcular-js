@@ -1812,6 +1812,10 @@ var app = {
   openDataObject: function (cName) {
     __recordEffect("openDataObject", cName === undefined ? null : cName, null);
     return false;
+  },
+  createDataObject: function (cName) {
+    __recordEffect("createDataObject", cName === undefined ? null : String(cName), null);
+    return false;
   }
 };
 Object.defineProperty(app, "plugins", {
@@ -2530,6 +2534,42 @@ var doc = {
   openDataObject: function (cName) {
     __recordEffect("openDataObject", cName === undefined ? null : String(cName), null);
     return false;
+  },
+  exportDataObject: function (oParams, cPath) {
+    var name = null;
+    var path = cPath === undefined ? null : cPath;
+    if (oParams && typeof oParams === "object") {
+      name = oParams.cName === undefined ? null : oParams.cName;
+      path = oParams.cPath === undefined ? path : oParams.cPath;
+    } else if (oParams !== undefined && oParams !== null) {
+      name = String(oParams);
+    }
+    __recordEffect("exportDataObject", path === undefined ? null : path,
+      name === undefined || name === null ? null : String(name));
+    return false;
+  },
+  deleteDataObject: function (cName) {
+    __recordEffect("deleteDataObject", cName === undefined ? null : String(cName), null);
+    return false;
+  },
+  refresh: function () {
+    __recordEffect("refresh", null, null);
+    return undefined;
+  },
+  bringToFront: function () {
+    __recordEffect("bringToFront", null, null);
+    return undefined;
+  },
+  bringToBack: function () {
+    __recordEffect("bringToBack", null, null);
+    return undefined;
+  },
+  setTimeOuts: function (enabled) {
+    __recordEffect("setTimeOuts", null, enabled ? "on" : "off");
+    return undefined;
+  },
+  getLegalWarnings: function () {
+    return [];
   },
   getPrintParams: function () {
     return {
