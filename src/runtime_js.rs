@@ -1793,6 +1793,23 @@ var doc = {
     if (!boxes || index >= boxes.length) { return null; }
     return boxes[index].slice();
   },
+  getPageBoxes: function (cBox, nStart, nEnd) {
+    if (cBox && typeof cBox === "object") {
+      nEnd = cBox.nEnd !== undefined ? cBox.nEnd : cBox.end;
+      nStart = cBox.nStart !== undefined ? cBox.nStart : cBox.start;
+      cBox = cBox.cBox;
+    }
+    if (cBox === undefined || cBox === null) { cBox = "Crop"; }
+    var start = nStart === undefined || nStart === null ? 0 : Math.floor(Number(nStart));
+    var end = nEnd === undefined || nEnd === null
+      ? __num_pages - 1 : Math.floor(Number(nEnd));
+    if (!isFinite(start) || !isFinite(end) || start < 0 || end < start) { return []; }
+    var boxes = [];
+    for (var index = start; index <= end && index < __num_pages; index++) {
+      boxes.push(doc.getPageBox(cBox, index));
+    }
+    return boxes;
+  },
   syncAnnotScan: function () {},
   getPageNumWords: function (nPage) {
     return __pageWordsFor(nPage, "doc.getPageNumWords").length;
