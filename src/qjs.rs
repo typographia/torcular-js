@@ -522,4 +522,295 @@ event.value = (metadata ? 1 : 0) + (total === 17 ? 1 : 0);
         .unwrap();
         assert_eq!(result.value, Some(JsValue::Number(9.5)));
     }
+
+    #[test]
+    fn field_get_array_checkbox_and_choice_item_helpers() {
+        use crate::{FieldEntry, FieldKind};
+        let event = FieldEvent::new("total", JsValue::Null);
+        let fields = [
+            FieldEntry::new("group", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button)
+                .with_export_values(vec!["Yes".to_string()])
+                .with_default_value(JsValue::String("Yes".to_string())),
+            FieldEntry::new("choice", JsValue::String("a".to_string()))
+                .with_kind(FieldKind::ComboBox)
+                .with_items(
+                    vec!["a".to_string(), "b".to_string()],
+                    vec!["Alpha".to_string(), "Beta".to_string()],
+                ),
+            FieldEntry::new("tree", JsValue::Number(4.0)),
+            FieldEntry::new("tree.a", JsValue::Number(5.0)),
+            FieldEntry::new("tree.b", JsValue::Number(6.0)),
+        ];
+        let script = r#"
+var box = getField("group");
+var before = [box.isBoxChecked(0), box.isDefaultChecked(0)].join(",");
+box.checkThisBox(0);
+var checked = [box.value, box.isBoxChecked(0)].join(",");
+box.checkThisBox(0, false);
+var unchecked = [box.value, box.isBoxChecked(0)].join(",");
+var list = getField("choice");
+var initial = [list.numItems, list.getItemAt(0), list.getItemAt(0, true), list.currentValueIndices].join(",");
+list.setItems([["One", "1"], ["Two", "2"], "Three"]);
+var afterSet = [list.numItems, list.getItemAt(1), list.getItemAt(1, true), list.getItemAt(2), list.getItemAt(2, true)].join(",");
+list.insertItemAt("Zero", "0", 0);
+var afterInsert = [list.numItems, list.getItemAt(0), list.getItemAt(0, true)].join(",");
+list.deleteItemAt(0);
+var afterDelete = [list.numItems, list.getItemAt(0), list.getItemAt(0, true)].join(",");
+list.currentValueIndices = 1;
+var selected = [list.currentValueIndices, list.value].join(",");
+list.clearItems();
+var cleared = list.numItems;
+var array = getField("tree").getArray().map(function (field) { return field.value; }).join(",");
+event.value = [before, checked, unchecked, initial, afterSet, afterInsert, afterDelete, selected, cleared, array].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("false,true|Yes,true|Off,false|2,Alpha,a,0|3,Two,2,Three,Three|4,Zero,0|3,One,1|1,2|0|4,5,6")
+        );
+    }
+
+    #[test]
+    fn rich_text_event_and_field_properties() {
+        use crate::FieldEntry;
+        let event = FieldEvent::new("note", JsValue::String("plain".to_string()))
+            .with_rich_value(["<p>rich</p>"])
+            .with_rich_change(["ch"])
+            .with_rich_change_ex(["ex"]);
+        let fields = [
+            FieldEntry::new("note", JsValue::String("plain".to_string()))
+                .with_rich_text("<p>plain</p>")
+                .with_flags(0x200_0000)
+                .with_default_value(JsValue::String("plain".to_string())),
+        ];
+        let script = r#"
+var field = getField("note");
+var rich = [field.richText, field.richValue[0], field.defaultValue].join(",");
+var eventRich = [event.richValue[0], event.richChange[0], event.richChangeEx[0]].join(",");
+field.richValue = ["<b>new</b>"];
+event.value = rich + "|" + eventRich + "|" + field.richValue[0];
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Validate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,<p>plain</p>,plain|<p>rich</p>,ch,ex|<b>new</b>")
+        );
+    }
+
+    #[test]
+    fn date_helpers_parse_format_and_validate() {
+        let event = FieldEvent::new("d", JsValue::String("1/2/2024".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFDate_FormatEx(\"dd/mm/yyyy\");",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("01/02/2024"));
+
+        let event = FieldEvent::new("d", JsValue::String("2021/09/01".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "var d = AFParseDateEx(\"2021/09/01\", \"yyyy/mm/dd\"); var e = AFParseDateEx(\"05\", \"dd\"); event.value = [d.getFullYear(), d.getMonth() + 1, d.getDate(), e.getFullYear(), e.getMonth() + 1, e.getDate()].join(\"-\");",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("2021-9-1-2000-1-5"));
+
+        let event = FieldEvent::new("d", JsValue::String("Sun Apr 15 2007 03:14:15".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFDate_Format(0);",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("4/15"));
+
+        let event = FieldEvent::new("d", JsValue::String("2.6.2023".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFDate_FormatEx(\"mm.dd.yyyy\");",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("02.06.2023"));
+
+        let event = FieldEvent::new("d", JsValue::String("not a date".to_string()))
+            .with_change("")
+            .will_commit(true);
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Keystroke,
+            &event,
+            "AFDate_KeystrokeEx(\"mm/dd/yyyy\");",
+            &[],
+        )
+        .unwrap();
+        assert!(!result.accepted);
+        assert!(result
+            .alerts
+            .iter()
+            .any(|alert| alert.contains("Invalid date")));
+    }
+
+    #[test]
+    fn app_and_doc_bulk_methods_reset_and_resolve_fields() {
+        use crate::FieldEntry;
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()))
+            .with_page(Some(1))
+            .with_page_count(3);
+        let fields = [
+            FieldEntry::new("a", JsValue::String("x".to_string()))
+                .with_default_value(JsValue::String("d".to_string())),
+            FieldEntry::new("b", JsValue::String("y".to_string()))
+                .with_default_value(JsValue::String(String::new())),
+            FieldEntry::new("tree", JsValue::String("0".to_string())),
+            FieldEntry::new("tree.a", JsValue::String("1".to_string())),
+            FieldEntry::new("tree.b", JsValue::String("2".to_string())),
+        ];
+        let script = r#"
+var names = doc.getFieldNames().join(",");
+var fields = doc.getFields().map(function (field) { return field.name; }).join(",");
+var pageInfo = [doc.numPages, doc.getPageNum(), doc.pageNum].join(",");
+var resolved = doc.getField("tree.b").value + ":" + getField("tree.a").value;
+getField("a").value = "changed";
+doc.resetForm(["a"]);
+var resetA = getField("a").value;
+getField("b").value = "changed";
+doc.resetForm();
+var resetB = getField("b").value;
+var timer = app.setTimeOut("1", 0) > 0 && app.setInterval("1", 0) > 0;
+var cleared = app.clearTimeOut(1) === undefined && app.clearInterval(1) === undefined;
+event.value = [names, fields, pageInfo, resolved, resetA, resetB, timer, cleared, app.getPath()].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.update_string("a").as_deref(), Some("d"));
+        assert_eq!(result.update_string("b").as_deref(), Some(""));
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("a,b,tree,tree.a,tree.b|a,b,tree,tree.a,tree.b|3,2,1|2:1|d||true|true|")
+        );
+    }
+
+    #[test]
+    fn document_and_page_actions_use_doc_and_page_targets() {
+        use crate::FieldEntry;
+        let fields = [FieldEntry::new("a", JsValue::String("1".to_string()))];
+        let result = crate::run_document_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::OpenAction,
+            "OpenAction",
+            None,
+            "event.value = [event.name, event.type, this === doc, event.target === doc, event.source === doc, this.getField(\"a\").value].join(\":\"); this.getField(\"a\").value = \"opened\";",
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("OpenAction:Doc:true:true:true:1")
+        );
+        assert_eq!(result.update_string("a").as_deref(), Some("opened"));
+
+        let result = crate::run_document_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::PageOpen,
+            "PageOpen",
+            Some(1),
+            "event.value = [event.name, event.type, page.pageNum, doc.getPageNum(), event.target === page, page.getField(\"a\").value].join(\":\"); getField(\"a\").value = \"page\";",
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("PageOpen:Page:1:2:true:1")
+        );
+        assert_eq!(result.update_string("a").as_deref(), Some("page"));
+
+        let result = crate::run_document_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::DocumentEvent,
+            "WillSave",
+            None,
+            "app.alert(\"saving\"); event.rc = false;",
+            &fields,
+        )
+        .unwrap();
+        assert!(!result.accepted);
+        assert_eq!(result.alerts, ["saving"]);
+    }
+
+    #[test]
+    fn remaining_form_helpers_cover_extract_email_match_and_special() {
+        let event = FieldEvent::new("p", JsValue::String("1234567890".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFSpecial_Format(2); event.value = event.value + \"|\" + AFExtractNums(\".123 456\").join(\",\") + \"|\" + eMailValidate(\"foo@bar.com\") + \":\" + eMailValidate(\"foo bar\") + \"|\" + AFExactMatch([/\\d+/, /[fo]*/], \"foo\");",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("(123) 456-7890|0,123,456|true:false|2")
+        );
+
+        let event = FieldEvent::new("p", JsValue::String("12".to_string()))
+            .with_change("3")
+            .with_selection(2, 2);
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Keystroke,
+            &event,
+            "AFSpecial_KeystrokeEx(\"999-999\");",
+            &[],
+        )
+        .unwrap();
+        assert!(result.accepted);
+
+        let event = FieldEvent::new("p", JsValue::String("12a".to_string()))
+            .with_change("a")
+            .with_selection(3, 3)
+            .will_commit(true);
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Keystroke,
+            &event,
+            "AFSpecial_Keystroke(2);",
+            &[],
+        )
+        .unwrap();
+        assert!(!result.accepted);
+        assert!(!result.alerts.is_empty());
+    }
 }

@@ -34,6 +34,8 @@
 
 use std::fmt;
 
+mod runtime_js;
+
 /// Longest PDF script accepted by [`action_program`].  Fields scripts are
 /// small; the cap keeps a hostile document from turning formatting into a
 /// multi-megabyte code generation exercise.
@@ -182,6 +184,14 @@ pub enum ActionKind {
     Keystroke,
     /// An XFA JavaScript event evaluated through the same provider boundary.
     Xfa,
+    /// Catalog `/OpenAction` JavaScript.
+    OpenAction,
+    /// Page `/AA /O` page-open JavaScript.
+    PageOpen,
+    /// Page `/AA /C` page-close JavaScript.
+    PageClose,
+    /// Catalog `/AA` document event (`WC`, `WS`, `DS`, `WP`, …).
+    DocumentEvent,
 }
 
 impl ActionKind {
@@ -193,6 +203,10 @@ impl ActionKind {
             Self::Validate => "V",
             Self::Keystroke => "K",
             Self::Xfa => "XFA",
+            Self::OpenAction => "OpenAction",
+            Self::PageOpen => "PageOpen",
+            Self::PageClose => "PageClose",
+            Self::DocumentEvent => "DocumentEvent",
         }
     }
 
@@ -204,6 +218,10 @@ impl ActionKind {
             Self::Validate => "Validate",
             Self::Keystroke => "Keystroke",
             Self::Xfa => "Xfa",
+            Self::OpenAction => "OpenAction",
+            Self::PageOpen => "PageOpen",
+            Self::PageClose => "PageClose",
+            Self::DocumentEvent => "DocumentEvent",
         }
     }
 
@@ -214,7 +232,29 @@ impl ActionKind {
             Self::Validate => "validate",
             Self::Keystroke => "keystroke",
             Self::Xfa => "xfa",
+            Self::OpenAction => "open_action",
+            Self::PageOpen => "page_open",
+            Self::PageClose => "page_close",
+            Self::DocumentEvent => "document_event",
         }
+    }
+
+    /// Acrobat's `event.type` for this action.
+    pub fn event_type(self) -> &'static str {
+        match self {
+            Self::OpenAction | Self::DocumentEvent => "Doc",
+            Self::PageOpen | Self::PageClose => "Page",
+            _ => "Field",
+        }
+    }
+
+    /// True for catalog page/document scripts whose target is the `doc` or
+    /// `page` object rather than a field.
+    pub fn is_document_or_page(self) -> bool {
+        matches!(
+            self,
+            Self::OpenAction | Self::PageOpen | Self::PageClose | Self::DocumentEvent
+        )
     }
 
     /// The action's observable result: value-producing actions report
@@ -252,6 +292,18 @@ pub struct FieldEvent {
     pub target_name: String,
     /// Zero-based page carrying the field, when known.
     pub page: Option<u32>,
+    /// Explicit `event.name` override (document/page events).
+    pub event_name: Option<String>,
+    /// Explicit `event.type` override; defaults from [`ActionKind`].
+    pub event_type: Option<String>,
+    /// Total page count exposed as `doc.numPages`, when known.
+    pub page_count: Option<u32>,
+    /// Rich-text change segments (`event.richChange`).
+    pub rich_change: Vec<String>,
+    /// Rich-text change replacement (`event.richChangeEx`).
+    pub rich_change_ex: Vec<String>,
+    /// Rich-text value segments (`event.richValue`).
+    pub rich_value: Vec<String>,
 }
 
 impl FieldEvent {
@@ -267,7 +319,70 @@ impl FieldEvent {
             sel_end: -1,
             will_commit: false,
             page: None,
+            event_name: None,
+            event_type: None,
+            page_count: None,
+            rich_change: Vec::new(),
+            rich_change_ex: Vec::new(),
+            rich_value: Vec::new(),
         }
+    }
+
+    /// Event context for a catalog `/OpenAction` or document `/AA` script.
+    pub fn document(kind: ActionKind, event_name: impl Into<String>) -> Self {
+        Self::new("", JsValue::Null)
+            .with_event_name(event_name)
+            .with_event_type(kind.event_type())
+    }
+
+    /// Event context for a page `/AA` script (`page` is zero-based).
+    pub fn page(kind: ActionKind, event_name: impl Into<String>, page: u32) -> Self {
+        Self::new("", JsValue::Null)
+            .with_event_name(event_name)
+            .with_event_type(kind.event_type())
+            .with_page(Some(page))
+    }
+
+    pub fn with_event_name(mut self, event_name: impl Into<String>) -> Self {
+        self.event_name = Some(event_name.into());
+        self
+    }
+
+    pub fn with_event_type(mut self, event_type: impl Into<String>) -> Self {
+        self.event_type = Some(event_type.into());
+        self
+    }
+
+    pub fn with_page_count(mut self, page_count: u32) -> Self {
+        self.page_count = Some(page_count);
+        self
+    }
+
+    pub fn with_rich_change<I, S>(mut self, values: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.rich_change = values.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub fn with_rich_change_ex<I, S>(mut self, values: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.rich_change_ex = values.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub fn with_rich_value<I, S>(mut self, values: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.rich_value = values.into_iter().map(Into::into).collect();
+        self
     }
 
     pub fn with_page(mut self, page: Option<u32>) -> Self {
@@ -339,6 +454,20 @@ pub struct FieldEntry {
     pub read_only: bool,
     /// `/Ff` Required bit.
     pub required: bool,
+    /// `/DV` default value used by `doc.resetForm`.
+    pub default_value: Option<JsValue>,
+    /// `/RV` rich-text markup, when present.
+    pub rich_text: Option<String>,
+    /// Choice export values from `/Opt` in index order.
+    pub options: Vec<String>,
+    /// Choice display labels parallel to `options`.
+    pub option_labels: Vec<String>,
+    /// Zero-based selected choice indices from `/I`.
+    pub selected_indices: Vec<usize>,
+    /// Button widget export values (on-state names).
+    pub export_values: Vec<String>,
+    /// Raw `/Ff` flags (Radio/MultiSelect/RichText/…).
+    pub flags: u32,
 }
 
 impl FieldEntry {
@@ -350,7 +479,56 @@ impl FieldEntry {
             page: None,
             read_only: false,
             required: false,
+            default_value: None,
+            rich_text: None,
+            options: Vec::new(),
+            option_labels: Vec::new(),
+            selected_indices: Vec::new(),
+            export_values: Vec::new(),
+            flags: 0,
         }
+    }
+
+    pub fn with_default_value(mut self, value: JsValue) -> Self {
+        self.default_value = Some(value);
+        self
+    }
+
+    pub fn with_rich_text(mut self, markup: impl Into<String>) -> Self {
+        self.rich_text = Some(markup.into());
+        self
+    }
+
+    pub fn with_options(mut self, options: Vec<String>) -> Self {
+        self.option_labels = options.clone();
+        self.options = options;
+        self
+    }
+
+    pub fn with_option_labels(mut self, labels: Vec<String>) -> Self {
+        self.option_labels = labels;
+        self
+    }
+
+    pub fn with_items(mut self, options: Vec<String>, labels: Vec<String>) -> Self {
+        self.options = options;
+        self.option_labels = labels;
+        self
+    }
+
+    pub fn with_selected_indices(mut self, indices: Vec<usize>) -> Self {
+        self.selected_indices = indices;
+        self
+    }
+
+    pub fn with_export_values(mut self, values: Vec<String>) -> Self {
+        self.export_values = values;
+        self
+    }
+
+    pub fn with_flags(mut self, flags: u32) -> Self {
+        self.flags = flags;
+        self
     }
 
     pub fn with_page(mut self, page: Option<u32>) -> Self {
@@ -536,6 +714,84 @@ fn action_program_inner(
     program.push_str("var __field_names = ");
     program.push_str(&names);
     program.push_str(";\n");
+    for field in fields {
+        let name = JsValue::String(field.name.clone()).js_literal();
+        if field.flags != 0 {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].flags = ");
+            program.push_str(&field.flags.to_string());
+            program.push_str(";\n");
+        }
+        if let Some(default_value) = &field.default_value {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].default_value = ");
+            program.push_str(&default_value.js_literal());
+            program.push_str(";\n__fields[");
+            program.push_str(&name);
+            program.push_str("].has_default = true;\n");
+        }
+        if let Some(rich_text) = &field.rich_text {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].rich_text = ");
+            program.push_str(&JsValue::String(rich_text.clone()).js_literal());
+            program.push_str(";\n");
+        }
+        let item_count = field.options.len().max(field.option_labels.len());
+        if item_count > 0 {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].items = [");
+            for index in 0..item_count {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                let export = field
+                    .options
+                    .get(index)
+                    .cloned()
+                    .or_else(|| field.option_labels.get(index).cloned())
+                    .unwrap_or_default();
+                let display = field
+                    .option_labels
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| export.clone());
+                program.push_str("{ displayValue: ");
+                program.push_str(&JsValue::String(display).js_literal());
+                program.push_str(", exportValue: ");
+                program.push_str(&JsValue::String(export).js_literal());
+                program.push_str(" }");
+            }
+            program.push_str("];\n");
+        }
+        if !field.export_values.is_empty() {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].export_values = [");
+            for (index, value) in field.export_values.iter().enumerate() {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                program.push_str(&JsValue::String(value.clone()).js_literal());
+            }
+            program.push_str("];\n");
+        }
+        if !field.selected_indices.is_empty() {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].selected_indices = [");
+            for (index, selected) in field.selected_indices.iter().enumerate() {
+                if index > 0 {
+                    program.push_str(", ");
+                }
+                program.push_str(&selected.to_string());
+            }
+            program.push_str("];\n");
+        }
+    }
 
     let current_literal = JsValue::String(event.name.clone()).js_literal();
     program.push_str("var __current_name = ");
@@ -544,6 +800,20 @@ fn action_program_inner(
     program.push_str(&JsValue::String(event.field_type.clone()).js_literal());
     program.push_str(";\nvar __current_page = ");
     program.push_str(&event.page.unwrap_or(0).to_string());
+    let page_count = event
+        .page_count
+        .unwrap_or_else(|| {
+            let max_page = event
+                .page
+                .into_iter()
+                .chain(fields.iter().filter_map(|field| field.page))
+                .max()
+                .unwrap_or(0);
+            max_page.saturating_add(1)
+        })
+        .max(1);
+    program.push_str(";\nvar __num_pages = ");
+    program.push_str(&page_count.to_string());
     program.push_str(";\nif (__fields[");
     program.push_str(&current_literal);
     program.push_str("] === undefined) { __fields[");
@@ -560,365 +830,7 @@ fn action_program_inner(
         None => program.push_str("null"),
     }
     program.push_str(" }; }\n");
-    program.push_str(
-        r#"var __alerts = [];
-var __updates = Object.create(null);
-var __field_cache = Object.create(null);
-function __typeOfKind(kind) {
-  switch (kind) {
-    case "combobox": return "combobox";
-    case "listbox": return "listbox";
-    case "pushbutton": return "button";
-    case "button": return "button";
-    case "signature": return "signature";
-    case "unknown": return "unknown";
-    default: return "text";
-  }
-}
-function __fieldValue(entry) {
-  var value = entry ? entry.value : null;
-  if (entry && entry.kind === "listbox" && Array.isArray(value)) {
-    value = value.length > 0 ? value[0] : "";
-  }
-  return value;
-}
-function __fieldString(entry) {
-  var value = __fieldValue(entry);
-  return value === null || value === undefined ? "" : String(value);
-}
-function __setFieldValue(name, value, isCurrent) {
-  if (__fields[name] === undefined) {
-    __fields[name] = { value: value, kind: "text", page: null };
-  } else {
-    __fields[name].value = value;
-  }
-  __updates[name] = value;
-  if (isCurrent) { __event_value = value; }
-}
-function __setEventValue(value) {
-  __event_value = value;
-  if (__fields[__current_name] !== undefined) {
-    __fields[__current_name].value = value;
-  }
-}
-function __fieldObject(name) {
-  if (__field_cache[name] !== undefined) { return __field_cache[name]; }
-  var entry = __fields[name];
-  if (entry === undefined) { return null; }
-  var object = {
-    name: name,
-    kind: entry.kind,
-    page: entry.page === null || entry.page === undefined ? 0 : entry.page,
-    readonly: !!entry.readonly,
-    required: !!entry.required,
-    getField: getField,
-    resolveNode: function () { return {}; }
-  };
-  Object.defineProperty(object, "type", {
-    enumerable: true,
-    get: function () {
-      return name === __current_name ? __current_type : __typeOfKind(entry.kind);
-    }
-  });
-  Object.defineProperty(object, "value", {
-    enumerable: true,
-    get: function () { return __fieldValue(entry); },
-    set: function (value) { __setFieldValue(name, value, name === __current_name); }
-  });
-  Object.defineProperty(object, "valueAsString", {
-    enumerable: true,
-    get: function () { return __fieldString(entry); }
-  });
-  Object.defineProperty(object, "display", {
-    enumerable: true,
-    get: function () { return __fieldString(entry); }
-  });
-  Object.defineProperty(object, "isNull", {
-    enumerable: true,
-    get: function () {
-      var value = __fieldValue(entry);
-      return value === null || value === undefined || value === "";
-    }
-  });
-  __field_cache[name] = object;
-  return object;
-}
-function getField(name) { return __fieldObject(name); }
-var app = {
-  viewerVersion: 21,
-  viewerType: "Reader",
-  language: "ENU",
-  formsVersion: 21,
-  alert: function () {
-    var message = [];
-    for (var index = 0; index < arguments.length; index++) {
-      message.push(String(arguments[index]));
-    }
-    __alerts.push(message.join(" "));
-  },
-  beep: function () {}
-};
-var doc = {
-  numFields: __field_names.length,
-  getField: getField,
-  getFieldNames: function () { return __field_names.slice(); },
-  getNthFieldName: function (index) {
-    return index >= 0 && index < __field_names.length ? __field_names[index] : null;
-  },
-  getPageNum: function () { return __current_page + 1; },
-  calculateNow: function () {},
-  dirty: false
-};
-function AFMakeNumber(value) {
-  if (value === null || value === undefined) { return null; }
-  if (typeof value === "number") { return isFinite(value) ? value : null; }
-  if (typeof value !== "string") { return null; }
-  // Acrobat accepts a comma decimal mark and ignores trailing non-numeric
-  // text (parseFloat), unlike Number() (pdf.js scripting_api/aform.js:88-99).
-  var text = value.trim().replace(",", ".");
-  var number = parseFloat(text);
-  return isFinite(number) ? number : null;
-}
-function AFMakeArrayFromList(value) {
-  if (typeof value === "string") {
-    var parts = value.split(/, ?/);
-    for (var index = 0; index < parts.length; index++) {
-      parts[index] = parts[index].trim();
-    }
-    return parts;
-  }
-  return value;
-}
-function mergeChange(event) {
-  var value = event.value;
-  if (Array.isArray(value)) { return value; }
-  if (typeof value !== "string") { value = String(value); }
-  var prefix = event.selStart >= 0 ? value.substring(0, event.selStart) : "";
-  var postfix =
-    event.selEnd >= 0 && event.selEnd <= value.length
-      ? value.substring(event.selEnd)
-      : "";
-  return prefix + event.change + postfix;
-}
-function AFMergeChange(event) {
-  event = event || (typeof globalThis !== "undefined" ? globalThis.event : undefined);
-  return event.willCommit ? String(event.value) : mergeChange(event);
-}
-function AFSimple(operation, first, second) {
-  var a = AFMakeNumber(first);
-  var b = AFMakeNumber(second);
-  if (a === null) { throw new Error("Invalid nValue1 in AFSimple"); }
-  if (b === null) { throw new Error("Invalid nValue2 in AFSimple"); }
-  switch (operation) {
-    case "AVG": return (a + b) / 2;
-    case "SUM": return a + b;
-    case "PRD": return a * b;
-    case "MIN": return Math.min(a, b);
-    case "MAX": return Math.max(a, b);
-  }
-  throw new Error("Invalid cFunction in AFSimple");
-}
-function AFSimple_Calculate(operation, names) {
-  names = AFMakeArrayFromList(names) || [];
-  var values = [];
-  for (var index = 0; index < names.length; index++) {
-    var field = getField(names[index]);
-    if (!field || field.kind === "pushbutton") { continue; }
-    var number = AFMakeNumber(field.value);
-    values.push(number === null ? 0 : number);
-  }
-  var result;
-  if (values.length === 0) {
-    event.value = 0;
-    return;
-  }
-  switch (operation) {
-    case "AVG":
-      result = values.reduce(function (a, b) { return a + b; }, 0) / values.length;
-      break;
-    case "SUM":
-      result = values.reduce(function (a, b) { return a + b; }, 0);
-      break;
-    case "PRD":
-      result = values.reduce(function (a, b) { return a * b; }, 1);
-      break;
-    case "MIN":
-      result = Math.min.apply(Math, values);
-      break;
-    case "MAX":
-      result = Math.max.apply(Math, values);
-      break;
-    default:
-      throw new TypeError("Invalid function in AFSimple_Calculate");
-  }
-  event.value = Math.round(1e6 * result) / 1e6;
-}
-function __clampStyle(style) {
-  style = Math.floor(Number(style));
-  if (!isFinite(style) || style < 0) { return 0; }
-  return style > 4 ? 4 : style;
-}
-function __separators(style) {
-  switch (style) {
-    case 1: return ["", "."];
-    case 2: return [".", ","];
-    case 3: return ["", ","];
-    case 4: return ["'", "."];
-    default: return [",", "."];
-  }
-}
-function __formatFixed(value, nDec, sepStyle) {
-  var separators = __separators(sepStyle);
-  var negative = value < 0;
-  var fixed = Math.abs(value).toFixed(nDec);
-  var parts = fixed.split(".");
-  var integer = parts[0];
-  if (separators[0]) {
-    var grouped = "";
-    while (integer.length > 3) {
-      grouped = separators[0] + integer.slice(-3) + grouped;
-      integer = integer.slice(0, -3);
-    }
-    integer += grouped;
-  }
-  var text = integer;
-  if (parts.length > 1 && nDec > 0) { text += separators[1] + parts[1]; }
-  return { negative: negative, text: text };
-}
-function AFNumber_Format(nDec, sepStyle, negStyle, currStyle, strCurrency, bCurrencyPrepend) {
-  if (arguments.length !== 6) {
-    throw new Error("AFNumber_Format: Incorrect number of parameters passed to function.");
-  }
-  var value = AFMakeNumber(event.value);
-  if (value === null) { event.value = ""; return; }
-  nDec = Math.abs(Math.floor(Number(nDec) || 0));
-  if (nDec > 100) { nDec = 100; }
-  sepStyle = __clampStyle(sepStyle);
-  negStyle = __clampStyle(negStyle);
-  strCurrency = strCurrency === undefined || strCurrency === null ? "" : String(strCurrency);
-  var formatted = __formatFixed(value, nDec, sepStyle);
-  var output = formatted.text;
-  if (bCurrencyPrepend) { output = strCurrency + output; } else { output += strCurrency; }
-  if (formatted.negative) {
-    if (negStyle === 0) { output = "-" + output; }
-    else if (negStyle === 2 || negStyle === 3) { output = "(" + output + ")"; }
-    if (negStyle === 1 || negStyle === 3) { event.target.textColor = ["RGB", 1, 0, 0]; }
-  } else if (negStyle === 1 || negStyle === 3) {
-    event.target.textColor = ["RGB", 0, 0, 0];
-  }
-  event.value = output;
-}
-function AFNumber_Keystroke(nDec, sepStyle) {
-  var value = AFMergeChange(event);
-  if (!value) { return; }
-  value = String(value).trim();
-  var comma = __clampStyle(sepStyle) > 1;
-  var pattern;
-  if (comma) {
-    pattern = event.willCommit ? /^[+-]?(\d+(,\d*)?|,\d+)$/ : /^[+-]?\d*(?:,\d*)?$/;
-  } else {
-    pattern = event.willCommit ? /^[+-]?(\d+(\.\d*)?|\.\d+)$/ : /^[+-]?\d*(?:\.\d*)?$/;
-  }
-  if (!pattern.test(value)) {
-    if (event.willCommit) { app.alert("Invalid value"); }
-    event.rc = false;
-  }
-  if (event.willCommit && comma) { event.value = parseFloat(value.replace(",", ".")); }
-}
-function AFPercent_Format(nDec, sepStyle, percentPrepend) {
-  if (typeof nDec !== "number" || typeof sepStyle !== "number") { return; }
-  if (nDec < 0) { throw new Error("Invalid nDec value in AFPercent_Format"); }
-  if (nDec > 512) { event.value = "%"; return; }
-  nDec = Math.floor(nDec);
-  sepStyle = __clampStyle(sepStyle);
-  var value = AFMakeNumber(event.value);
-  if (value === null) { event.value = "%"; return; }
-  var formatted = __formatFixed(value * 100, nDec, sepStyle);
-  var output = (formatted.negative ? "-" : "") + formatted.text;
-  event.value = percentPrepend ? "%" + output : output + "%";
-}
-function AFPercent_Keystroke(nDec, sepStyle) {
-  AFNumber_Keystroke(nDec, sepStyle, 0, 0, "", true);
-}
-function AFRange_Validate(bGreaterThan, nGreaterThan, bLessThan, nLessThan) {
-  if (!event.value) { return; }
-  var value = AFMakeNumber(event.value);
-  if (value === null) { return; }
-  bGreaterThan = !!bGreaterThan;
-  bLessThan = !!bLessThan;
-  if (bGreaterThan) {
-    nGreaterThan = AFMakeNumber(nGreaterThan);
-    if (nGreaterThan === null) { return; }
-  }
-  if (bLessThan) {
-    nLessThan = AFMakeNumber(nLessThan);
-    if (nLessThan === null) { return; }
-  }
-  var error = "";
-  if (bGreaterThan && bLessThan) {
-    if (value < nGreaterThan || value > nLessThan) {
-      error = "Value must be between " + nGreaterThan + " and " + nLessThan;
-    }
-  } else if (bGreaterThan) {
-    if (value < nGreaterThan) { error = "Value must be greater than " + nGreaterThan; }
-  } else if (value > nLessThan) {
-    error = "Value must be less than " + nLessThan;
-  }
-  if (error) {
-    app.alert(error);
-    event.rc = false;
-  }
-}
-function AFSpecial_Format(psf) {
-  if (!event.value) { return; }
-  psf = AFMakeNumber(psf);
-  var digits = String(event.value).replace(/\D/g, "");
-  if (digits.length === 0) { event.value = ""; return; }
-  if (psf === 0) { event.value = digits.slice(0, 5); return; }
-  if (psf === 1) {
-    event.value = digits.length > 5 ? digits.slice(0, 5) + "-" + digits.slice(5, 9) : digits.slice(0, 5);
-    return;
-  }
-  if (psf === 2) {
-    if (digits.length >= 10) {
-      event.value = "(" + digits.slice(0, 3) + ") " + digits.slice(3, 6) + "-" + digits.slice(6, 10);
-    } else {
-      event.value = digits.slice(0, 3) + (digits.length > 3 ? "-" + digits.slice(3, 7) : "");
-    }
-    return;
-  }
-  if (psf === 3) {
-    event.value = digits.length > 5 ? digits.slice(0, 3) + "-" + digits.slice(3, 5) + "-" + digits.slice(5, 9) : digits;
-    return;
-  }
-  throw new Error("Invalid psf in AFSpecial_Format");
-}
-function __torcular_envelope() {
-  var updates = [];
-  for (var name in __updates) {
-    if (!Object.prototype.hasOwnProperty.call(__updates, name)) { continue; }
-    var value = __updates[name];
-    var kind = typeof value;
-    if (value === undefined || value === null) {
-      value = null;
-    } else if (kind === "number") {
-      if (!isFinite(value)) { value = String(value); }
-    } else if (kind !== "string" && kind !== "boolean") {
-      value = String(value);
-    }
-    updates.push({ name: name, value: value });
-  }
-  var result = event.value;
-  if (result === undefined) { result = null; }
-  return "TJS1:" + JSON.stringify({
-    rc: event.rc !== false,
-    value: result,
-    updates: updates,
-    alerts: __alerts
-  });
-}
-"#,
-    );
+    program.push_str(crate::runtime_js::RUNTIME_JS);
 
     // `event` mirrors the pdf.js/ Acrobat field event.  Calculate starts with
     // a null value so "script did not set it" is distinguishable.
@@ -927,20 +839,36 @@ function __torcular_envelope() {
     } else {
         event.value.clone()
     };
+    let event_name = event
+        .event_name
+        .clone()
+        .unwrap_or_else(|| kind.event_name().to_string());
+    let event_type = event
+        .event_type
+        .clone()
+        .unwrap_or_else(|| kind.event_type().to_string());
     program.push_str("var __event_value = ");
     program.push_str(&initial_value.js_literal());
     program.push_str(";\nvar event = {\n");
     program.push_str("  change: ");
     program.push_str(&JsValue::String(event.change.clone()).js_literal());
     program.push_str(",\n  changeEx: null,\n  commitKey: 0,\n  fieldFull: false,\n  keyDown: false,\n  modifier: false,\n  name: ");
-    program.push_str(&JsValue::String(kind.event_name().to_string()).js_literal());
-    program.push_str(",\n  rc: true,\n  selEnd: ");
+    program.push_str(&JsValue::String(event_name).js_literal());
+    program.push_str(",\n  rc: true,\n  richChange: ");
+    program.push_str(&js_string_array(&event.rich_change));
+    program.push_str(",\n  richChangeEx: ");
+    program.push_str(&js_string_array(&event.rich_change_ex));
+    program.push_str(",\n  richValue: ");
+    program.push_str(&js_string_array(&event.rich_value));
+    program.push_str(",\n  selEnd: ");
     program.push_str(&event.sel_end.to_string());
     program.push_str(",\n  selStart: ");
     program.push_str(&event.sel_start.to_string());
     program.push_str(",\n  shift: false,\n  targetName: ");
     program.push_str(&JsValue::String(event.target_name.clone()).js_literal());
-    program.push_str(",\n  type: \"Field\",\n  value: ");
+    program.push_str(",\n  type: ");
+    program.push_str(&JsValue::String(event_type).js_literal());
+    program.push_str(",\n  value: ");
     program.push_str(&initial_value.js_literal());
     program.push_str(",\n  willCommit: ");
     program.push_str(if event.will_commit { "true" } else { "false" });
@@ -948,15 +876,25 @@ function __torcular_envelope() {
     program.push_str("Object.defineProperty(event, \"value\", { enumerable: true, configurable: true, get: function () { return __event_value; }, set: function (value) { __setEventValue(value); } });\n");
 
     program.push_str("var __field = __fieldObject(__current_name);\n");
-    program.push_str("event.target = __field;\n");
-    program.push_str("event.source = __field;\n");
     program.push_str("var page = { pageNum: ");
     program.push_str(&event.page.unwrap_or(0).to_string());
     program.push_str(" };\n");
+    program.push_str("page.getField = getField;\n");
+    program.push_str("page.getFieldNames = doc.getFieldNames;\n");
+    program.push_str("page.getNthFieldName = doc.getNthFieldName;\n");
+    program.push_str("page.numFields = __field_names.length;\n");
+    if matches!(kind, ActionKind::OpenAction | ActionKind::DocumentEvent) {
+        program.push_str("event.target = doc;\nevent.source = doc;\nvar __this = doc;\n");
+    } else if matches!(kind, ActionKind::PageOpen | ActionKind::PageClose) {
+        program.push_str("event.target = page;\nevent.source = page;\nvar __this = page;\n");
+    } else {
+        program
+            .push_str("event.target = __field;\nevent.source = __field;\nvar __this = __field;\n");
+    }
 
     program.push_str("(function () {\n");
     program.push_str(script);
-    program.push_str("\n}).call(__field);\n");
+    program.push_str("\n}).call(__this);\n");
 
     if envelope {
         program.push_str("__torcular_envelope();\n");
@@ -972,6 +910,18 @@ function __torcular_envelope() {
         program.push_str("event.rc !== false;\n");
     }
     Ok(program)
+}
+
+fn js_string_array(values: &[String]) -> String {
+    let mut out = String::from("[");
+    for (index, value) in values.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&JsValue::String(value.clone()).js_literal());
+    }
+    out.push(']');
+    out
 }
 
 /// Prefix on the JSON completion value produced by the stateful program
@@ -996,6 +946,42 @@ pub fn run_action(
     };
     let value = provider.eval(&request)?;
     parse_action_result(kind, value)
+}
+
+/// Runs a catalog or page action explicitly (never on document open).
+///
+/// `kind` selects the target (`OpenAction`/`DocumentEvent` target `doc`,
+/// `PageOpen`/`PageClose` target the page); `event_name` is the Acrobat
+/// event name (`OpenAction`, `PageOpen`, `WillSave`, …) and `page` is the
+/// zero-based page carrying a page action.
+pub fn run_document_action(
+    provider: &mut dyn JsProvider,
+    kind: ActionKind,
+    event_name: &str,
+    page: Option<u32>,
+    script: &str,
+    fields: &[FieldEntry],
+) -> Result<ActionResult, JsError> {
+    let event = FieldEvent::new("", JsValue::Null)
+        .with_event_name(event_name)
+        .with_page(page);
+    run_action(provider, kind, &event, script, fields)
+}
+
+/// Runs a catalog `/OpenAction` JavaScript through `provider`.
+pub fn run_open_action(
+    provider: &mut dyn JsProvider,
+    script: &str,
+    fields: &[FieldEntry],
+) -> Result<ActionResult, JsError> {
+    run_document_action(
+        provider,
+        ActionKind::OpenAction,
+        "OpenAction",
+        None,
+        script,
+        fields,
+    )
 }
 
 fn json_field_value(value: &serde_json::Value) -> Option<JsValue> {
@@ -1061,6 +1047,14 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         return Ok(ActionResult {
             value,
             accepted: true,
+            updates,
+            alerts,
+        });
+    }
+    if kind.is_document_or_page() {
+        return Ok(ActionResult {
+            value,
+            accepted,
             updates,
             alerts,
         });
@@ -1399,5 +1393,132 @@ mod tests {
         assert!(code.contains("AFPercent_Format"), "{code}");
         assert!(code.contains("AFRange_Validate"), "{code}");
         assert!(code.contains("AFSimple("), "{code}");
+    }
+
+    #[test]
+    fn model_program_exposes_rich_items_buttons_and_date_helpers() {
+        let event = FieldEvent::new("note", JsValue::String("plain".to_string()))
+            .with_rich_value(["<p>plain</p>"])
+            .with_rich_change(["c"])
+            .with_rich_change_ex(["o"])
+            .with_page_count(3);
+        let fields = vec![
+            FieldEntry::new("note", JsValue::String("plain".to_string()))
+                .with_rich_text("<p>plain</p>")
+                .with_flags(0x200_0000)
+                .with_default_value(JsValue::String("plain".to_string())),
+            FieldEntry::new("choice", JsValue::String("a".to_string()))
+                .with_kind(FieldKind::ComboBox)
+                .with_items(
+                    vec!["a".to_string(), "b".to_string()],
+                    vec!["Alpha".to_string(), "Beta".to_string()],
+                )
+                .with_selected_indices(vec![1]),
+            FieldEntry::new("check", JsValue::String("Off".to_string()))
+                .with_kind(FieldKind::Button)
+                .with_export_values(vec!["Yes".to_string()]),
+        ];
+        let code = action_program(
+            ActionKind::Calculate,
+            &event,
+            "getField(\"note\").getArray(); AFDate_FormatEx(\"mm/dd/yyyy\");",
+            &fields,
+        )
+        .unwrap();
+        assert!(code.contains("richChange: [\"c\"]"), "{code}");
+        assert!(code.contains("richChangeEx: [\"o\"]"), "{code}");
+        assert!(code.contains("richValue: [\"<p>plain</p>\"]"), "{code}");
+        assert!(
+            code.contains("__fields[\"note\"].rich_text = \"<p>plain</p>\";"),
+            "{code}"
+        );
+        assert!(code.contains("__fields[\"choice\"].items = [{ displayValue: \"Alpha\", exportValue: \"a\" }, { displayValue: \"Beta\", exportValue: \"b\" }];"), "{code}");
+        assert!(
+            code.contains("__fields[\"choice\"].selected_indices = [1];"),
+            "{code}"
+        );
+        assert!(
+            code.contains("__fields[\"check\"].export_values = [\"Yes\"];"),
+            "{code}"
+        );
+        assert!(
+            code.contains("__fields[\"note\"].has_default = true;"),
+            "{code}"
+        );
+        assert!(
+            code.contains("Object.defineProperty(object, \"richText\""),
+            "{code}"
+        );
+        assert!(
+            code.contains("Object.defineProperty(object, \"richValue\""),
+            "{code}"
+        );
+        assert!(code.contains("object.getArray = function"), "{code}");
+        assert!(code.contains("object.checkThisBox = function"), "{code}");
+        assert!(code.contains("object.setItems = function"), "{code}");
+        assert!(code.contains("function AFDate_FormatEx"), "{code}");
+        assert!(code.contains("function AFParseDateEx"), "{code}");
+        assert!(code.contains("function AFTime_FormatEx"), "{code}");
+        assert!(code.contains("function AFExtractNums"), "{code}");
+        assert!(code.contains("resetForm: function"), "{code}");
+        assert!(code.contains("numPages: __num_pages"), "{code}");
+        assert!(code.contains("var __num_pages = 3;"), "{code}");
+    }
+
+    #[test]
+    fn document_and_page_action_programs_target_doc_and_page() {
+        let fields = [FieldEntry::new("a", JsValue::String("1".to_string()))];
+        let doc_event = FieldEvent::document(ActionKind::DocumentEvent, "WillSave");
+        let code = action_program(ActionKind::DocumentEvent, &doc_event, "", &fields).unwrap();
+        assert!(code.contains("name: \"WillSave\""), "{code}");
+        assert!(code.contains("type: \"Doc\""), "{code}");
+        assert!(code.contains("event.target = doc;"), "{code}");
+        assert!(code.contains("var __this = doc;"), "{code}");
+
+        let open_event = FieldEvent::document(ActionKind::OpenAction, "OpenAction");
+        let code = action_program(ActionKind::OpenAction, &open_event, "", &fields).unwrap();
+        assert!(code.contains("name: \"OpenAction\""), "{code}");
+        assert!(code.contains("event.target = doc;"), "{code}");
+
+        let page_event = FieldEvent::page(ActionKind::PageOpen, "PageOpen", 1);
+        let code = action_program(ActionKind::PageOpen, &page_event, "", &fields).unwrap();
+        assert!(code.contains("name: \"PageOpen\""), "{code}");
+        assert!(code.contains("type: \"Page\""), "{code}");
+        assert!(code.contains("event.target = page;"), "{code}");
+        assert!(code.contains("var __this = page;"), "{code}");
+        assert!(code.contains("page.getField = getField;"), "{code}");
+    }
+
+    #[test]
+    fn run_document_action_keeps_the_envelope_and_rc_decision() {
+        let fields = [FieldEntry::new("a", JsValue::String("1".to_string()))];
+        let mut provider = fake_provider(
+            "name: \"WillSave\"",
+            JsValue::String(
+                "TJS1:{\"rc\":false,\"value\":null,\"updates\":[{\"name\":\"a\",\"value\":\"saved\"}],\"alerts\":[\"nope\"]}"
+                    .to_string(),
+            ),
+        );
+        let result = run_document_action(
+            &mut provider,
+            ActionKind::DocumentEvent,
+            "WillSave",
+            None,
+            "event.rc = false;",
+            &fields,
+        )
+        .unwrap();
+        assert!(!result.accepted);
+        assert_eq!(result.update_string("a").as_deref(), Some("saved"));
+        assert_eq!(result.alerts, ["nope"]);
+
+        let mut provider = fake_provider(
+            "var __this = doc;",
+            JsValue::String(
+                "TJS1:{\"rc\":true,\"value\":null,\"updates\":[],\"alerts\":[]}".to_string(),
+            ),
+        );
+        let result = run_open_action(&mut provider, "event.rc = true;", &fields).unwrap();
+        assert!(result.accepted);
     }
 }

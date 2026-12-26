@@ -1,0 +1,1227 @@
+//! JavaScript runtime prelude emitted before every generated action program.
+//!
+//! Keeping the Acrobat field/document model in one ECMAScript text keeps the
+//! host-provided and built-in providers behaviourally identical while
+//! `lib.rs` remains the Rust provider contract.
+
+pub(crate) const RUNTIME_JS: &str = r##"var __alerts = [];
+var __updates = Object.create(null);
+var __field_cache = Object.create(null);
+var __timer_id = 0;
+function __typeOfKind(kind) {
+  switch (kind) {
+    case "combobox": return "combobox";
+    case "listbox": return "listbox";
+    case "pushbutton": return "button";
+    case "button": return "button";
+    case "signature": return "signature";
+    case "unknown": return "unknown";
+    default: return "text";
+  }
+}
+function __fieldValue(entry) {
+  var value = entry ? entry.value : null;
+  if (entry && entry.kind === "listbox" && Array.isArray(value)) {
+    value = value.length > 0 ? value[0] : "";
+  }
+  return value;
+}
+function __fieldString(entry) {
+  var value = __fieldValue(entry);
+  return value === null || value === undefined ? "" : String(value);
+}
+function __entryDefault(entry) {
+  if (entry && entry.has_default) { return entry.default_value; }
+  if (entry && (entry.kind === "button")) { return "Off"; }
+  return "";
+}
+function __entryRichText(entry) {
+  if (!entry) { return false; }
+  if (entry.rich_text !== undefined && entry.rich_text !== null) { return true; }
+  return !!(entry.flags && (entry.flags & 0x2000000));
+}
+function __entryRichValue(entry) {
+  if (!entry) { return []; }
+  if (entry.richValue !== undefined) { return entry.richValue; }
+  if (entry.rich_text !== undefined && entry.rich_text !== null) {
+    return [entry.rich_text];
+  }
+  return [];
+}
+function __isChoice(entry) {
+  return !!entry && (entry.kind === "combobox" || entry.kind === "listbox");
+}
+function __ensureItems(entry) {
+  if (!entry.items) { entry.items = []; }
+  return entry.items;
+}
+function __exportValues(entry) {
+  if (!entry.export_values) {
+    entry.export_values = entry.kind === "button" ? ["Yes"] : [];
+  }
+  return entry.export_values;
+}
+function __widgetIndex(entry, nWidget) {
+  if (nWidget === null || nWidget === undefined) { return -1; }
+  var index = Number(nWidget);
+  if (!isFinite(index) || Math.floor(index) !== index) { return -1; }
+  if (String(index) !== String(nWidget)) { return -1; }
+  var values = __exportValues(entry);
+  if (index < 0 || index >= values.length) { return -1; }
+  return index;
+}
+function __ensureChoiceState(entry) {
+  __ensureItems(entry);
+  if (entry.multipleSelection === undefined) {
+    entry.multipleSelection = !!(entry.flags && (entry.flags & (1 << 21)));
+  }
+  if (entry.currentValueIndices === undefined) {
+    if (entry.selected_indices && entry.selected_indices.length > 0) {
+      entry.currentValueIndices = entry.multipleSelection
+        ? entry.selected_indices.slice()
+        : entry.selected_indices[0];
+    } else {
+      var initial = entry.multipleSelection ? [] : 0;
+      if (!entry.multipleSelection && entry.value !== undefined && entry.value !== null) {
+        for (var index = 0; index < entry.items.length; index++) {
+          if (entry.items[index].exportValue === entry.value) { initial = index; break; }
+        }
+      }
+      entry.currentValueIndices = initial;
+    }
+  }
+  return entry;
+}
+function __setFieldValue(name, value, isCurrent) {
+  if (__fields[name] === undefined) {
+    __fields[name] = { value: value, kind: "text", page: null };
+  } else {
+    __fields[name].value = value;
+  }
+  __updates[name] = value;
+  if (isCurrent) { __event_value = value; }
+}
+function __setEventValue(value) {
+  __event_value = value;
+  if (__fields[__current_name] !== undefined) {
+    __fields[__current_name].value = value;
+  }
+}
+function __terminalChildren(name) {
+  var children = [];
+  var prefix = name + ".";
+  for (var index = 0; index < __field_names.length; index++) {
+    var full = __field_names[index];
+    if (full === name || full.indexOf(prefix) === 0) { children.push(full); }
+  }
+  return children;
+}
+function __resolveFieldName(name) {
+  if (name && typeof name === "object") { name = name.cName; }
+  if (typeof name !== "string" || name === "") { return null; }
+  if (__fields[name] !== undefined) { return name; }
+  var childIndex = null;
+  var hash = name.indexOf("#");
+  if (hash !== -1) {
+    childIndex = Math.floor(parseFloat(name.slice(hash + 1)));
+    name = name.slice(0, hash);
+  }
+  var candidate = null;
+  for (var index = 0; index < __field_names.length; index++) {
+    var full = __field_names[index];
+    if (full === name || full.slice(-(name.length + 1)) === "." + name) {
+      candidate = full;
+      break;
+    }
+  }
+  if (candidate === null) { return null; }
+  if (childIndex !== null && !isNaN(childIndex)) {
+    var children = __terminalChildren(candidate);
+    if (children.length > 0) {
+      if (childIndex < 0 || childIndex >= children.length) { childIndex = 0; }
+      return children[childIndex];
+    }
+  }
+  return candidate;
+}
+function __resetForm(aFields) {
+  if (aFields && typeof aFields === "object" && !Array.isArray(aFields)) {
+    aFields = aFields.aFields;
+  }
+  var selected = null;
+  if (aFields === null || aFields === undefined) {
+    selected = __field_names.slice();
+  } else {
+    if (typeof aFields === "string") { aFields = [aFields]; }
+    if (!Array.isArray(aFields)) { aFields = []; }
+    selected = [];
+    for (var index = 0; index < aFields.length; index++) {
+      var item = aFields[index];
+      if (!item) { continue; }
+      if (typeof item !== "string" && typeof item.name === "string") {
+        item = item.name;
+      }
+      var resolved = __resolveFieldName(item);
+      if (resolved !== null) {
+        var kids = __terminalChildren(resolved);
+        for (var kid = 0; kid < kids.length; kid++) {
+          if (selected.indexOf(kids[kid]) === -1) { selected.push(kids[kid]); }
+        }
+      }
+    }
+  }
+  for (var index = 0; index < selected.length; index++) {
+    var name = selected[index];
+    var entry = __fields[name];
+    if (entry === undefined) { continue; }
+    var value = __entryDefault(entry);
+    if (__isChoice(entry)) {
+      __ensureChoiceState(entry);
+      entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+    }
+    __setFieldValue(name, value, name === __current_name);
+  }
+}
+function __fieldObject(name) {
+  if (__field_cache[name] !== undefined) { return __field_cache[name]; }
+  var entry = __fields[name];
+  if (entry === undefined) { return null; }
+  var object = {
+    name: name,
+    kind: entry.kind,
+    page: entry.page === null || entry.page === undefined ? 0 : entry.page,
+    readonly: !!entry.readonly,
+    required: !!entry.required,
+    getField: getField,
+    resolveNode: function () { return {}; }
+  };
+  Object.defineProperty(object, "type", {
+    enumerable: true,
+    get: function () {
+      return name === __current_name ? __current_type : __typeOfKind(entry.kind);
+    }
+  });
+  Object.defineProperty(object, "value", {
+    enumerable: true,
+    get: function () { return __fieldValue(entry); },
+    set: function (value) {
+      __setFieldValue(name, value, name === __current_name);
+      if (__isChoice(entry)) {
+        __ensureChoiceState(entry);
+        var items = entry.items;
+        if (Array.isArray(value) && entry.multipleSelection) {
+          var indices = [];
+          for (var index = 0; index < items.length; index++) {
+            if (value.indexOf(items[index].exportValue) !== -1) { indices.push(index); }
+          }
+          entry.currentValueIndices = indices;
+        } else {
+          var single = Array.isArray(value) ? value[0] : value;
+          for (var index = 0; index < items.length; index++) {
+            if (items[index].exportValue === single) {
+              entry.currentValueIndices = index;
+              break;
+            }
+          }
+        }
+      }
+    }
+  });
+  Object.defineProperty(object, "valueAsString", {
+    enumerable: true,
+    get: function () { return __fieldString(entry); }
+  });
+  Object.defineProperty(object, "display", {
+    enumerable: true,
+    get: function () { return __fieldString(entry); }
+  });
+  Object.defineProperty(object, "isNull", {
+    enumerable: true,
+    get: function () {
+      var value = __fieldValue(entry);
+      return value === null || value === undefined || value === "";
+    }
+  });
+  Object.defineProperty(object, "defaultValue", {
+    enumerable: true,
+    get: function () { return __entryDefault(entry); },
+    set: function (value) {
+      entry.default_value = value;
+      entry.has_default = true;
+    }
+  });
+  Object.defineProperty(object, "richText", {
+    enumerable: true,
+    get: function () { return __entryRichText(entry); },
+    set: function (value) { entry.richText = !!value; }
+  });
+  Object.defineProperty(object, "richValue", {
+    enumerable: true,
+    get: function () { return __entryRichValue(entry); },
+    set: function (value) { entry.richValue = Array.isArray(value) ? value.slice() : [value]; }
+  });
+  Object.defineProperty(object, "multipleSelection", {
+    enumerable: true,
+    get: function () {
+      if (!__isChoice(entry)) { return false; }
+      return !!__ensureChoiceState(entry).multipleSelection;
+    },
+    set: function (value) {
+      if (!__isChoice(entry)) { return; }
+      __ensureChoiceState(entry).multipleSelection = !!value;
+    }
+  });
+  Object.defineProperty(object, "numItems", {
+    enumerable: true,
+    get: function () {
+      if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+      return __ensureItems(entry).length;
+    },
+    set: function () { throw new Error("field.numItems is read-only"); }
+  });
+  Object.defineProperty(object, "currentValueIndices", {
+    enumerable: true,
+    get: function () {
+      if (!__isChoice(entry)) { return 0; }
+      return __ensureChoiceState(entry).currentValueIndices;
+    },
+    set: function (indices) {
+      if (!__isChoice(entry)) { return; }
+      __ensureChoiceState(entry);
+      if (!Array.isArray(indices)) { indices = [indices]; }
+      var items = entry.items;
+      var valid = true;
+      for (var index = 0; index < indices.length; index++) {
+        if (typeof indices[index] !== "number" ||
+            Math.floor(indices[index]) !== indices[index] ||
+            indices[index] < 0 || indices[index] >= items.length) {
+          valid = false;
+          break;
+        }
+      }
+      if (!valid) { return; }
+      indices = indices.slice().sort(function (a, b) { return a - b; });
+      if (entry.multipleSelection) {
+        entry.currentValueIndices = indices;
+        var values = [];
+        for (var index = 0; index < indices.length; index++) {
+          values.push(items[indices[index]].exportValue);
+        }
+        __setFieldValue(name, values, name === __current_name);
+      } else if (indices.length > 0) {
+        entry.currentValueIndices = indices[0];
+        __setFieldValue(name, items[indices[0]].exportValue, name === __current_name);
+      }
+    }
+  });
+  object.getArray = function () {
+    var names = __terminalChildren(name);
+    var result = [];
+    for (var index = 0; index < names.length; index++) {
+      var kid = __fieldObject(names[index]);
+      if (kid !== null) { result.push(kid); }
+    }
+    return result;
+  };
+  object.getItemAt = function (nIdx, bExportValue) {
+    if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+    var items = __ensureItems(entry);
+    var index = Number(nIdx);
+    if (!isFinite(index) || index < 0 || index >= items.length) {
+      index = items.length - 1;
+    }
+    if (index < 0) { return ""; }
+    return bExportValue ? items[index].exportValue : items[index].displayValue;
+  };
+  object.setItems = function (oArray) {
+    if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+    __ensureChoiceState(entry);
+    var items = [];
+    if (oArray) {
+      for (var index = 0; index < oArray.length; index++) {
+        var element = oArray[index];
+        var displayValue;
+        var exportValue;
+        if (Array.isArray(element)) {
+          displayValue = element[0] === null || element[0] === undefined ? "" : String(element[0]);
+          exportValue = element[1] === null || element[1] === undefined ? "" : String(element[1]);
+        } else {
+          displayValue = exportValue = element === null || element === undefined ? "" : String(element);
+        }
+        items.push({ displayValue: displayValue, exportValue: exportValue });
+      }
+    }
+    entry.items = items;
+    entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+  };
+  object.clearItems = function () {
+    if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+    __ensureChoiceState(entry);
+    entry.items = [];
+    entry.currentValueIndices = entry.multipleSelection ? [] : 0;
+  };
+  object.insertItemAt = function (cName, cExport, nIdx) {
+    if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+    if (!cName) { return; }
+    var items = __ensureChoiceState(entry).items;
+    var index = nIdx === undefined ? 0 : Math.floor(Number(nIdx));
+    if (!isFinite(index) || index < 0 || index > items.length) { index = items.length; }
+    for (var itemIndex = 0; itemIndex < items.length; itemIndex++) {
+      if (items[itemIndex].displayValue === String(cName)) { return; }
+    }
+    if (cExport === undefined) { cExport = cName; }
+    var item = {
+      displayValue: String(cName),
+      exportValue: cExport === null ? "" : String(cExport)
+    };
+    items.splice(index, 0, item);
+    if (Array.isArray(entry.currentValueIndices)) {
+      for (var current = 0; current < entry.currentValueIndices.length; current++) {
+        if (entry.currentValueIndices[current] >= index) {
+          entry.currentValueIndices[current] += 1;
+        }
+      }
+    } else if (entry.currentValueIndices >= index) {
+      entry.currentValueIndices += 1;
+    }
+  };
+  object.deleteItemAt = function (nIdx) {
+    if (!__isChoice(entry)) { throw new Error("Not a choice widget"); }
+    var items = __ensureChoiceState(entry).items;
+    if (items.length === 0) { return; }
+    var index;
+    if (nIdx === null || nIdx === undefined) {
+      index = Array.isArray(entry.currentValueIndices)
+        ? entry.currentValueIndices[0]
+        : entry.currentValueIndices;
+      if (!index) { index = 0; }
+    } else {
+      index = Math.floor(Number(nIdx));
+      if (!isFinite(index) || index < 0 || index >= items.length) { index = items.length - 1; }
+    }
+    items.splice(index, 1);
+    if (Array.isArray(entry.currentValueIndices)) {
+      var next = [];
+      for (var current = 0; current < entry.currentValueIndices.length; current++) {
+        var selected = entry.currentValueIndices[current];
+        if (selected === index) { continue; }
+        if (selected > index) { selected -= 1; }
+        next.push(selected);
+      }
+      entry.currentValueIndices = next;
+    } else if (entry.currentValueIndices === index) {
+      entry.currentValueIndices = items.length > 0 ? 0 : -1;
+    } else if (entry.currentValueIndices > index) {
+      entry.currentValueIndices -= 1;
+    }
+  };
+  object.checkThisBox = function (nWidget, bCheckIt) {
+    if (entry.kind !== "button") { return; }
+    var index = __widgetIndex(entry, nWidget);
+    if (index === -1) { return; }
+    if (bCheckIt === undefined) { bCheckIt = true; }
+    if (!bCheckIt && entry.flags && (entry.flags & (1 << 15))) { return; }
+    var value = bCheckIt ? __exportValues(entry)[index] : "Off";
+    __setFieldValue(name, value, name === __current_name);
+  };
+  object.isBoxChecked = function (nWidget) {
+    if (entry.kind !== "button") { return false; }
+    var index = __widgetIndex(entry, nWidget);
+    if (index === -1) { return false; }
+    var value = __fieldValue(entry);
+    return value !== "Off" && value === __exportValues(entry)[index];
+  };
+  object.isDefaultChecked = function (nWidget) {
+    if (entry.kind !== "button") { return false; }
+    var index = __widgetIndex(entry, nWidget);
+    if (index === -1) { return false; }
+    return __entryDefault(entry) === __exportValues(entry)[index];
+  };
+  object.setAction = function () {};
+  object.setFocus = function () {};
+  object.browseForFileToSubmit = function () {};
+  object.getLock = function () { return undefined; };
+  object.setLock = function () {};
+  object.buttonGetCaption = function () { return ""; };
+  object.buttonGetIcon = function () { return null; };
+  object.buttonSetCaption = function () {};
+  object.buttonSetIcon = function () {};
+  object.buttonImportIcon = function () {};
+  object.signatureGetModifications = function () {};
+  object.signatureGetSeedValue = function () {};
+  object.signatureInfo = function () {};
+  object.signatureSetSeedValue = function () {};
+  object.signatureSign = function () {};
+  object.signatureValidate = function () {};
+  __field_cache[name] = object;
+  return object;
+}
+function getField(name) {
+  var resolved = __resolveFieldName(name);
+  return resolved === null ? null : __fieldObject(resolved);
+}
+var app = {
+  viewerVersion: 21,
+  viewerType: "Reader",
+  language: "ENU",
+  formsVersion: 21,
+  platform: "Linux",
+  version: "21.0",
+  alert: function () {
+    var message = [];
+    for (var index = 0; index < arguments.length; index++) {
+      message.push(String(arguments[index]));
+    }
+    __alerts.push(message.join(" "));
+    return 1;
+  },
+  beep: function () {},
+  response: function (cQuestion, cTitle, cDefault) {
+    if (cQuestion && typeof cQuestion === "object") { return cQuestion.cDefault || ""; }
+    return cDefault || "";
+  },
+  setTimeOut: function () { __timer_id += 1; return __timer_id; },
+  setInterval: function () { __timer_id += 1; return __timer_id; },
+  clearTimeOut: function () {},
+  clearInterval: function () {},
+  execMenuItem: function () { return false; },
+  launchURL: function () { return false; },
+  getPath: function () { return ""; },
+  getNthPlugInName: function () { return ""; },
+  openDoc: function () { return null; },
+  newDoc: function () { return null; }
+};
+var doc = {
+  numFields: __field_names.length,
+  numPages: __num_pages,
+  pageNum: __current_page,
+  getField: getField,
+  getFieldNames: function () { return __field_names.slice(); },
+  getFields: function () {
+    var fields = [];
+    for (var index = 0; index < __field_names.length; index++) {
+      fields.push(__fieldObject(__field_names[index]));
+    }
+    return fields;
+  },
+  getNthFieldName: function (index) {
+    if (index && typeof index === "object") { index = index.nIndex; }
+    return index >= 0 && index < __field_names.length ? __field_names[index] : null;
+  },
+  getPageNum: function () { return __current_page + 1; },
+  getPageCount: function () { return __num_pages; },
+  resetForm: function (aFields) { __resetForm(aFields); },
+  calculateNow: function () {},
+  dirty: false,
+  calculate: true,
+  delay: false
+};
+var util = {
+  printd: null,
+  printx: null,
+  scand: null,
+  printf: null
+};
+var __months = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
+var __days = [
+  "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+];
+function __pad2(value) { return value < 10 ? "0" + value : String(value); }
+function printd(cFormat, oDate) {
+  switch (cFormat) {
+    case 0: return printd("D:yyyymmddHHMMss", oDate);
+    case 1: return printd("yyyy.mm.dd HH:MM:ss", oDate);
+    case 2: return printd("m/d/yy h:MM:ss tt", oDate);
+  }
+  if (!oDate) { oDate = new Date(); }
+  var handlers = {
+    mmmm: function (data) { return __months[data.month]; },
+    mmm: function (data) { return __months[data.month].substring(0, 3); },
+    mm: function (data) { return __pad2(data.month + 1); },
+    m: function (data) { return String(data.month + 1); },
+    dddd: function (data) { return __days[data.dayOfWeek]; },
+    ddd: function (data) { return __days[data.dayOfWeek].substring(0, 3); },
+    dd: function (data) { return __pad2(data.day); },
+    d: function (data) { return String(data.day); },
+    yyyy: function (data) { var text = String(data.year); while (text.length < 4) { text = "0" + text; } return text; },
+    yy: function (data) { return __pad2(((data.year % 100) + 100) % 100); },
+    HH: function (data) { return __pad2(data.hours); },
+    H: function (data) { return String(data.hours); },
+    hh: function (data) { return __pad2(1 + ((data.hours + 11) % 12)); },
+    h: function (data) { return String(1 + ((data.hours + 11) % 12)); },
+    MM: function (data) { return __pad2(data.minutes); },
+    M: function (data) { return String(data.minutes); },
+    ss: function (data) { return __pad2(data.seconds); },
+    s: function (data) { return String(data.seconds); },
+    tt: function (data) { return data.hours < 12 ? "am" : "pm"; },
+    t: function (data) { return data.hours < 12 ? "a" : "p"; }
+  };
+  var data = {
+    year: oDate.getFullYear(),
+    month: oDate.getMonth(),
+    day: oDate.getDate(),
+    dayOfWeek: oDate.getDay(),
+    hours: oDate.getHours(),
+    minutes: oDate.getMinutes(),
+    seconds: oDate.getSeconds()
+  };
+  var patterns = /(mmmm|mmm|mm|m|dddd|ddd|dd|d|yyyy|yy|HH|H|hh|h|MM|M|ss|s|tt|t|\\.)/g;
+  return String(cFormat).replace(patterns, function (_, pattern) {
+    if (Object.prototype.hasOwnProperty.call(handlers, pattern)) {
+      return handlers[pattern](data);
+    }
+    return pattern.charAt(1);
+  });
+}
+function printx(cFormat, cSource) {
+  cSource = cSource === null || cSource === undefined ? "" : String(cSource);
+  var handlers = [
+    function (x) { return x; },
+    function (x) { return x.toUpperCase(); },
+    function (x) { return x.toLowerCase(); }
+  ];
+  var buf = [];
+  var index = 0;
+  var length = cSource.length;
+  var currCase = handlers[0];
+  var escaped = false;
+  cFormat = String(cFormat);
+  for (var position = 0; position < cFormat.length; position++) {
+    var command = cFormat.charAt(position);
+    if (escaped) { buf.push(command); escaped = false; continue; }
+    if (index >= length) { break; }
+    if (command === "?") {
+      buf.push(currCase(cSource.charAt(index++)));
+    } else if (command === "X") {
+      while (index < length) {
+        var char = cSource.charAt(index++);
+        if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z") ||
+            (char >= "0" && char <= "9")) {
+          buf.push(currCase(char));
+          break;
+        }
+      }
+    } else if (command === "A") {
+      while (index < length) {
+        var char = cSource.charAt(index++);
+        if ((char >= "a" && char <= "z") || (char >= "A" && char <= "Z")) {
+          buf.push(currCase(char));
+          break;
+        }
+      }
+    } else if (command === "9") {
+      while (index < length) {
+        var char = cSource.charAt(index++);
+        if (char >= "0" && char <= "9") { buf.push(char); break; }
+      }
+    } else if (command === "*") {
+      while (index < length) { buf.push(currCase(cSource.charAt(index++))); }
+    } else if (command === "\\") {
+      escaped = true;
+    } else if (command === ">") {
+      currCase = handlers[1];
+    } else if (command === "<") {
+      currCase = handlers[2];
+    } else if (command === "=") {
+      currCase = handlers[0];
+    } else {
+      buf.push(command);
+    }
+  }
+  return buf.join("");
+}
+function __tryToGuessDate(cFormat, cDate) {
+  var kinds = [];
+  var pattern = /(d+)|(m+)|(y+)|(H+)|(M+)|(s+)/g;
+  var match;
+  while ((match = pattern.exec(String(cFormat))) !== null) {
+    if (match[1]) { kinds.push("d"); }
+    else if (match[2]) { kinds.push("m"); }
+    else if (match[3]) { kinds.push("y"); }
+    else if (match[4]) { kinds.push("H"); }
+    else if (match[5]) { kinds.push("M"); }
+    else if (match[6]) { kinds.push("s"); }
+  }
+  var data = {
+    year: new Date().getFullYear(),
+    month: 0,
+    day: 1,
+    hours: 12,
+    minutes: 0,
+    seconds: 0
+  };
+  var numbers = String(cDate).match(/\d+/g);
+  if (!numbers) { return null; }
+  var count = Math.min(numbers.length, kinds.length);
+  for (var index = 0; index < count; index++) {
+    var n = parseInt(numbers[index], 10);
+    var kind = kinds[index];
+    if (kind === "d") {
+      if (n < 1 || n > 31) { return null; }
+      data.day = n;
+    } else if (kind === "m") {
+      if (n < 1 || n > 12) { return null; }
+      data.month = n - 1;
+    } else if (kind === "y") {
+      if (n < 50) { n += 2000; }
+      else if (n < 100) { n += 1900; }
+      data.year = n;
+    } else if (kind === "H") {
+      if (n < 0 || n > 23) { return null; }
+      data.hours = n;
+    } else if (kind === "M") {
+      if (n < 0 || n > 59) { return null; }
+      data.minutes = n;
+    } else if (kind === "s") {
+      if (n < 0 || n > 59) { return null; }
+      data.seconds = n;
+    }
+  }
+  if (count === 0) { return null; }
+  return new Date(data.year, data.month, data.day, data.hours, data.minutes, data.seconds);
+}
+function scand(cFormat, cDate) {
+  if (typeof cDate !== "string") { return new Date(cDate); }
+  if (cDate === "") { return new Date(); }
+  switch (cFormat) {
+    case 0: return scand("D:yyyymmddHHMMss", cDate);
+    case 1: return scand("yyyy.mm.dd HH:MM:ss", cDate);
+    case 2: return scand("m/d/yy h:MM:ss tt", cDate);
+  }
+  var handler = {
+    mmmm: { pattern: "(" + __months.join("|") + ")", run: function (value, data) { data.month = __months.indexOf(value); } },
+    mmm: { pattern: "(" + __months.map(function (m) { return m.substring(0, 3); }).join("|") + ")", run: function (value, data) { for (var i = 0; i < __months.length; i++) { if (__months[i].substring(0, 3) === value) { data.month = i; return; } } } },
+    mm: { pattern: "(\\d{2})", run: function (value, data) { data.month = parseInt(value, 10) - 1; } },
+    m: { pattern: "(\\d{1,2})", run: function (value, data) { data.month = parseInt(value, 10) - 1; } },
+    dddd: { pattern: "(" + __days.join("|") + ")", run: function (value, data) { data.day = __days.indexOf(value); } },
+    ddd: { pattern: "(" + __days.map(function (d) { return d.substring(0, 3); }).join("|") + ")", run: function (value, data) { for (var i = 0; i < __days.length; i++) { if (__days[i].substring(0, 3) === value) { data.day = i; return; } } } },
+    dd: { pattern: "(\\d{2})", run: function (value, data) { data.day = parseInt(value, 10); } },
+    d: { pattern: "(\\d{1,2})", run: function (value, data) { data.day = parseInt(value, 10); } },
+    yyyy: { pattern: "(\\d{4})", run: function (value, data) { data.year = parseInt(value, 10); } },
+    yy: { pattern: "(\\d{2})", run: function (value, data) { data.year = 2000 + parseInt(value, 10); } },
+    HH: { pattern: "(\\d{2})", run: function (value, data) { data.hours = parseInt(value, 10); } },
+    H: { pattern: "(\\d{1,2})", run: function (value, data) { data.hours = parseInt(value, 10); } },
+    hh: { pattern: "(\\d{2})", run: function (value, data) { data.hours = parseInt(value, 10); } },
+    h: { pattern: "(\\d{1,2})", run: function (value, data) { data.hours = parseInt(value, 10); } },
+    MM: { pattern: "(\\d{2})", run: function (value, data) { data.minutes = parseInt(value, 10); } },
+    M: { pattern: "(\\d{1,2})", run: function (value, data) { data.minutes = parseInt(value, 10); } },
+    ss: { pattern: "(\\d{2})", run: function (value, data) { data.seconds = parseInt(value, 10); } },
+    s: { pattern: "(\\d{1,2})", run: function (value, data) { data.seconds = parseInt(value, 10); } },
+    tt: { pattern: "([aApP][mM])", run: function (value, data) { var c = value.charAt(0); data.am = c === "a" || c === "A"; } },
+    t: { pattern: "([aApP])", run: function (value, data) { data.am = value === "a" || value === "A"; } }
+  };
+  var escaped = String(cFormat).replace(/[.*+\-?^${}()|[\]\\]/g, "\\$&");
+  var patterns = /(mmmm|mmm|mm|m|dddd|ddd|dd|d|yyyy|yy|HH|H|hh|h|MM|M|ss|s|tt|t)/g;
+  var actions = [];
+  var re = escaped.replace(patterns, function (_, token) {
+    actions.push(handler[token].run);
+    return handler[token].pattern;
+  });
+  var matches = new RegExp("^" + re + "$").exec(cDate);
+  if (!matches || matches.length !== actions.length + 1) {
+    return __tryToGuessDate(cFormat, cDate);
+  }
+  var data = { year: 2000, month: 0, day: 1, hours: 0, minutes: 0, seconds: 0, am: null };
+  for (var index = 0; index < actions.length; index++) {
+    actions[index](matches[index + 1], data);
+  }
+  if (data.am !== null) {
+    data.hours = (data.hours % 12) + (data.am ? 0 : 12);
+  }
+  return new Date(data.year, data.month, data.day, data.hours, data.minutes, data.seconds);
+}
+function printf() {
+  if (arguments.length === 0) { throw new Error("Invalid number of params in printf"); }
+  if (typeof arguments[0] !== "string") { throw new TypeError("First argument of printf must be a string"); }
+  var args = arguments;
+  var argIndex = 1;
+  var pattern = /%(,[0-4])?([+ 0#]+)?(\d+)?(\.\d+)?(.)/g;
+  return args[0].replace(pattern, function (match, decSep, flags, width, precision, conv) {
+    if (conv !== "d" && conv !== "f" && conv !== "s" && conv !== "x") { return match; }
+    if (argIndex >= args.length) { throw new Error("Not enough arguments in printf"); }
+    var arg = args[argIndex++];
+    if (conv === "s") { return String(arg); }
+    var plus = flags && flags.indexOf("+") !== -1;
+    var space = flags && flags.indexOf(" ") !== -1;
+    var zero = flags && flags.indexOf("0") !== -1;
+    var hash = flags && flags.indexOf("#") !== -1;
+    var nWidth = width ? parseInt(width, 10) : undefined;
+    var intPart = Math.trunc(arg);
+    if (conv === "x") {
+      var hex = Math.abs(intPart).toString(16).toUpperCase();
+      if (nWidth !== undefined) {
+        while (hex.length < nWidth) { hex = (zero ? "0" : " ") + hex; }
+      }
+      if (hash) { hex = "0x" + hex; }
+      return hex;
+    }
+    var nPrecision = precision ? parseInt(precision.substring(1), 10) : undefined;
+    var style = decSep ? parseInt(decSep.substring(1), 10) : 0;
+    var separators = [[",", "."], ["", "."], [".", ","], ["", ","], ["'", "."]][style];
+    var thousandSep = separators[0];
+    var decimalSep = separators[1];
+    var decPart = "";
+    if (conv === "f") {
+      decPart = nPrecision !== undefined
+        ? Math.abs(arg - intPart).toFixed(nPrecision)
+        : Math.abs(arg - intPart).toString();
+      if (decPart.length > 2) {
+        if (/^1\.0+$/.test(decPart)) {
+          intPart += Math.sign(arg);
+          decPart = decimalSep + decPart.split(".")[1];
+        } else {
+          decPart = decimalSep + decPart.substring(2);
+        }
+      } else {
+        if (decPart === "1") { intPart += Math.sign(arg); }
+        decPart = hash ? "." : "";
+      }
+    }
+    var sign = "";
+    if (intPart < 0 || (conv === "f" && arg < 0)) {
+      sign = "-";
+      intPart = -intPart;
+    } else if (plus) {
+      sign = "+";
+    } else if (space) {
+      sign = " ";
+    }
+    if (thousandSep && intPart >= 1000) {
+      var buf = [];
+      while (true) {
+        var part = String(intPart % 1000);
+        while (part.length < 3) { part = "0" + part; }
+        buf.push(part);
+        intPart = Math.trunc(intPart / 1000);
+        if (intPart < 1000) { buf.push(String(intPart)); break; }
+      }
+      intPart = buf.reverse().join(thousandSep);
+    } else {
+      intPart = String(intPart);
+    }
+    var text = intPart + decPart;
+    if (nWidth !== undefined) {
+      while (text.length < nWidth - sign.length) { text = (zero ? "0" : " ") + text; }
+    }
+    return sign + text;
+  });
+}
+util.printd = printd;
+util.printx = printx;
+util.scand = scand;
+util.printf = printf;
+var DateFormats = [
+  "m/d", "m/d/yy", "mm/dd/yy", "mm/yy", "d-mmm", "d-mmm-yy", "dd-mmm-yy",
+  "yy-mm-dd", "mmm-yy", "mmmm-yy", "mmm d, yyyy", "mmmm d, yyyy",
+  "m/d/yy h:MM tt", "m/d/yy HH:MM"
+];
+var TimeFormats = ["HH:MM", "h:MM tt", "HH:MM:ss", "h:MM:ss tt"];
+function __parseDateWithFormat(cFormat, value) {
+  var date = null;
+  try { date = scand(cFormat, value); } catch (error) {}
+  if (date && !isNaN(date.getTime())) { return date; }
+  var parsed = Date.parse(value);
+  return isNaN(parsed) ? null : new Date(parsed);
+}
+function AFParseDateEx(cString, cOrder) {
+  return __parseDateWithFormat(cOrder, cString);
+}
+function AFExtractNums(str) {
+  if (typeof str === "number") { return [str]; }
+  if (!str || typeof str !== "string") { return null; }
+  var first = str.charAt(0);
+  if (first === "." || first === ",") { str = "0" + str; }
+  var numbers = str.match(/(\d+)/g);
+  return !numbers || numbers.length === 0 ? null : numbers;
+}
+function AFMakeNumber(value) {
+  if (value === null || value === undefined) { return null; }
+  if (typeof value === "number") { return isFinite(value) ? value : null; }
+  if (typeof value !== "string") { return null; }
+  // Acrobat accepts a comma decimal mark and ignores trailing non-numeric
+  // text (parseFloat), unlike Number() (pdf.js scripting_api/aform.js:88-99).
+  var text = value.trim().replace(",", ".");
+  var number = parseFloat(text);
+  return isFinite(number) ? number : null;
+}
+function AFMakeArrayFromList(value) {
+  if (typeof value === "string") {
+    var parts = value.split(/, ?/);
+    for (var index = 0; index < parts.length; index++) {
+      parts[index] = parts[index].trim();
+    }
+    return parts;
+  }
+  return value;
+}
+function mergeChange(event) {
+  var value = event.value;
+  if (Array.isArray(value)) { return value; }
+  if (typeof value !== "string") { value = String(value); }
+  var prefix = event.selStart >= 0 ? value.substring(0, event.selStart) : "";
+  var postfix =
+    event.selEnd >= 0 && event.selEnd <= value.length
+      ? value.substring(event.selEnd)
+      : "";
+  return prefix + event.change + postfix;
+}
+function AFMergeChange(event) {
+  event = event || (typeof globalThis !== "undefined" ? globalThis.event : undefined);
+  return event.willCommit ? String(event.value) : mergeChange(event);
+}
+function AFSimple(operation, first, second) {
+  var a = AFMakeNumber(first);
+  var b = AFMakeNumber(second);
+  if (a === null) { throw new Error("Invalid nValue1 in AFSimple"); }
+  if (b === null) { throw new Error("Invalid nValue2 in AFSimple"); }
+  switch (operation) {
+    case "AVG": return (a + b) / 2;
+    case "SUM": return a + b;
+    case "PRD": return a * b;
+    case "MIN": return Math.min(a, b);
+    case "MAX": return Math.max(a, b);
+  }
+  throw new Error("Invalid cFunction in AFSimple");
+}
+function AFSimple_Calculate(operation, names) {
+  names = AFMakeArrayFromList(names) || [];
+  var values = [];
+  for (var index = 0; index < names.length; index++) {
+    var field = getField(names[index]);
+    if (!field || field.kind === "pushbutton") { continue; }
+    var array = field.getArray();
+    if (!array || array.length === 0) { array = [field]; }
+    for (var childIndex = 0; childIndex < array.length; childIndex++) {
+      var child = array[childIndex];
+      if (!child || child.kind === "pushbutton") { continue; }
+      var number = AFMakeNumber(child.value);
+      values.push(number === null ? 0 : number);
+    }
+  }
+  var result;
+  if (values.length === 0) {
+    event.value = 0;
+    return;
+  }
+  switch (operation) {
+    case "AVG":
+      result = values.reduce(function (a, b) { return a + b; }, 0) / values.length;
+      break;
+    case "SUM":
+      result = values.reduce(function (a, b) { return a + b; }, 0);
+      break;
+    case "PRD":
+      result = values.reduce(function (a, b) { return a * b; }, 1);
+      break;
+    case "MIN":
+      result = Math.min.apply(Math, values);
+      break;
+    case "MAX":
+      result = Math.max.apply(Math, values);
+      break;
+    default:
+      throw new TypeError("Invalid function in AFSimple_Calculate");
+  }
+  event.value = Math.round(1e6 * result) / 1e6;
+}
+function __clampStyle(style) {
+  style = Math.floor(Number(style));
+  if (!isFinite(style) || style < 0) { return 0; }
+  return style > 4 ? 4 : style;
+}
+function __separators(style) {
+  switch (style) {
+    case 1: return ["", "."];
+    case 2: return [".", ","];
+    case 3: return ["", ","];
+    case 4: return ["'", "."];
+    default: return [",", "."];
+  }
+}
+function __formatFixed(value, nDec, sepStyle) {
+  var separators = __separators(sepStyle);
+  var negative = value < 0;
+  var fixed = Math.abs(value).toFixed(nDec);
+  var parts = fixed.split(".");
+  var integer = parts[0];
+  if (separators[0]) {
+    var grouped = "";
+    while (integer.length > 3) {
+      grouped = separators[0] + integer.slice(-3) + grouped;
+      integer = integer.slice(0, -3);
+    }
+    integer += grouped;
+  }
+  var text = integer;
+  if (parts.length > 1 && nDec > 0) { text += separators[1] + parts[1]; }
+  return { negative: negative, text: text };
+}
+function AFNumber_Format(nDec, sepStyle, negStyle, currStyle, strCurrency, bCurrencyPrepend) {
+  if (arguments.length !== 6) {
+    throw new Error("AFNumber_Format: Incorrect number of parameters passed to function.");
+  }
+  var value = AFMakeNumber(event.value);
+  if (value === null) { event.value = ""; return; }
+  nDec = Math.abs(Math.floor(Number(nDec) || 0));
+  if (nDec > 100) { nDec = 100; }
+  sepStyle = __clampStyle(sepStyle);
+  negStyle = __clampStyle(negStyle);
+  strCurrency = strCurrency === undefined || strCurrency === null ? "" : String(strCurrency);
+  var formatted = __formatFixed(value, nDec, sepStyle);
+  var output = formatted.text;
+  if (bCurrencyPrepend) { output = strCurrency + output; } else { output += strCurrency; }
+  if (formatted.negative) {
+    if (negStyle === 0) { output = "-" + output; }
+    else if (negStyle === 2 || negStyle === 3) { output = "(" + output + ")"; }
+    if (negStyle === 1 || negStyle === 3) { event.target.textColor = ["RGB", 1, 0, 0]; }
+  } else if (negStyle === 1 || negStyle === 3) {
+    event.target.textColor = ["RGB", 0, 0, 0];
+  }
+  event.value = output;
+}
+function AFNumber_Keystroke(nDec, sepStyle) {
+  var value = AFMergeChange(event);
+  if (!value) { return; }
+  value = String(value).trim();
+  var comma = __clampStyle(sepStyle) > 1;
+  var pattern;
+  if (comma) {
+    pattern = event.willCommit ? /^[+-]?(\d+(,\d*)?|,\d+)$/ : /^[+-]?\d*(?:,\d*)?$/;
+  } else {
+    pattern = event.willCommit ? /^[+-]?(\d+(\.\d*)?|\.\d+)$/ : /^[+-]?\d*(?:\.\d*)?$/;
+  }
+  if (!pattern.test(value)) {
+    if (event.willCommit) {
+      var target = event.target && event.target.name ? " [ " + event.target.name + " ]" : "";
+      app.alert("The value entered does not match the format of the field" + target);
+    }
+    event.rc = false;
+  }
+  if (event.willCommit && comma) { event.value = parseFloat(value.replace(",", ".")); }
+}
+function AFPercent_Format(nDec, sepStyle, percentPrepend) {
+  if (typeof nDec !== "number" || typeof sepStyle !== "number") { return; }
+  if (nDec < 0) { throw new Error("Invalid nDec value in AFPercent_Format"); }
+  if (nDec > 512) { event.value = "%"; return; }
+  nDec = Math.floor(nDec);
+  sepStyle = __clampStyle(sepStyle);
+  var value = AFMakeNumber(event.value);
+  if (value === null) { event.value = "%"; return; }
+  var formatted = __formatFixed(value * 100, nDec, sepStyle);
+  var output = (formatted.negative ? "-" : "") + formatted.text;
+  event.value = percentPrepend ? "%" + output : output + "%";
+}
+function AFPercent_Keystroke(nDec, sepStyle) {
+  AFNumber_Keystroke(nDec, sepStyle, 0, 0, "", true);
+}
+function AFRange_Validate(bGreaterThan, nGreaterThan, bLessThan, nLessThan) {
+  if (!event.value) { return; }
+  var value = AFMakeNumber(event.value);
+  if (value === null) { return; }
+  bGreaterThan = !!bGreaterThan;
+  bLessThan = !!bLessThan;
+  if (bGreaterThan) {
+    nGreaterThan = AFMakeNumber(nGreaterThan);
+    if (nGreaterThan === null) { return; }
+  }
+  if (bLessThan) {
+    nLessThan = AFMakeNumber(nLessThan);
+    if (nLessThan === null) { return; }
+  }
+  var error = "";
+  if (bGreaterThan && bLessThan) {
+    if (value < nGreaterThan || value > nLessThan) {
+      error = "Value must be between " + nGreaterThan + " and " + nLessThan;
+    }
+  } else if (bGreaterThan) {
+    if (value < nGreaterThan) { error = "Value must be greater than " + nGreaterThan; }
+  } else if (value > nLessThan) {
+    error = "Value must be less than " + nLessThan;
+  }
+  if (error) {
+    app.alert(error);
+    event.rc = false;
+  }
+}
+function AFSpecial_Format(psf) {
+  if (!event.value) { return; }
+  psf = AFMakeNumber(psf);
+  var formatStr;
+  switch (psf) {
+    case 0: formatStr = "99999"; break;
+    case 1: formatStr = "99999-9999"; break;
+    case 2:
+      formatStr = util.printx("9999999999", event.value).length >= 10
+        ? "(999) 999-9999"
+        : "999-9999";
+      break;
+    case 3: formatStr = "999-99-9999"; break;
+    default: throw new Error("Invalid psf in AFSpecial_Format");
+  }
+  event.value = util.printx(formatStr, event.value);
+}
+function __afSpecialKeystrokeHelper(cMask, value, warn) {
+  if (!cMask) { return; }
+  if (!value) { value = AFMergeChange(event); }
+  if (!value) { return; }
+  var checkers = {
+    "9": function (char) { return char >= "0" && char <= "9"; },
+    "A": function (char) {
+      return (char >= "a" && char <= "z") || (char >= "A" && char <= "Z");
+    },
+    "O": function (char) {
+      return (char >= "a" && char <= "z") ||
+        (char >= "A" && char <= "Z") ||
+        (char >= "0" && char <= "9");
+    },
+    "X": function () { return true; }
+  };
+  function valid(valueText, maskText) {
+    for (var i = 0, ii = valueText.length; i < ii; i++) {
+      var mask = maskText.charAt(i);
+      var char = valueText.charAt(i);
+      var checker = checkers[mask];
+      if (checker) {
+        if (!checker(char)) { return false; }
+      } else if (mask !== char) {
+        return false;
+      }
+    }
+    return true;
+  }
+  var err = "The value entered does not match the format of the field = \"" + cMask + "\"";
+  if (value.length > cMask.length) {
+    if (warn) { app.alert(err); }
+    event.rc = false;
+    return;
+  }
+  if (event.willCommit) {
+    if (value.length < cMask.length) {
+      if (warn) { app.alert(err); }
+      event.rc = false;
+      return;
+    }
+    if (!valid(value, cMask)) {
+      if (warn) { app.alert(err); }
+      event.rc = false;
+      return;
+    }
+    event.value += cMask.substring(value.length);
+    return;
+  }
+  if (value.length < cMask.length) { cMask = cMask.substring(0, value.length); }
+  if (!valid(value, cMask)) {
+    if (warn) { app.alert(err); }
+    event.rc = false;
+  }
+}
+function AFSpecial_KeystrokeEx(cMask) {
+  var simplified = String(cMask).replace(/[^9AOX]/g, "");
+  __afSpecialKeystrokeHelper(simplified, null, false);
+  if (event.rc) { return; }
+  event.rc = true;
+  __afSpecialKeystrokeHelper(cMask, null, true);
+}
+function AFSpecial_Keystroke(psf) {
+  psf = AFMakeNumber(psf);
+  var value = AFMergeChange(event);
+  var formatStr;
+  var secondFormatStr;
+  switch (psf) {
+    case 0: formatStr = "99999"; break;
+    case 1: formatStr = "99999-9999"; break;
+    case 2: formatStr = "999-9999"; secondFormatStr = "(999) 999-9999"; break;
+    case 3: formatStr = "999-99-9999"; break;
+    default: throw new Error("Invalid psf in AFSpecial_Keystroke");
+  }
+  var formats = secondFormatStr ? [formatStr, secondFormatStr] : [formatStr];
+  for (var index = 0; index < formats.length; index++) {
+    __afSpecialKeystrokeHelper(formats[index], value, false);
+    if (event.rc) { return; }
+    event.rc = true;
+  }
+  value = String(value).replace(/[-()\s]+/g, "");
+  for (var index = 0; index < formats.length; index++) {
+    __afSpecialKeystrokeHelper(formats[index].replace(/[-()\s]+/g, ""), value, false);
+    if (event.rc) { return; }
+    event.rc = true;
+  }
+  var digits = value.match(/\d/g) || [];
+  AFSpecial_KeystrokeEx(digits.length > 7 && secondFormatStr ? secondFormatStr : formatStr);
+}
+function AFDate_FormatEx(cFormat) {
+  var value = event.value;
+  if (!value) { return; }
+  var date = __parseDateWithFormat(cFormat, value);
+  if (date !== null) { event.value = util.printd(cFormat, date); }
+}
+function AFDate_Format(pdf) {
+  AFDate_FormatEx(DateFormats[pdf] !== undefined ? DateFormats[pdf] : pdf);
+}
+function AFDate_KeystrokeEx(cFormat) {
+  if (!event.willCommit) { return; }
+  var value = AFMergeChange(event);
+  if (!value) { return; }
+  if (__parseDateWithFormat(cFormat, value) === null) {
+    var target = event.target && event.target.name ? " [ " + event.target.name + " ]" : "";
+    app.alert("Invalid date / time: please ensure that the date / time exists. Field" + target + " should match format " + cFormat);
+    event.rc = false;
+  }
+}
+function AFDate_Keystroke(pdf) {
+  if (pdf >= 0 && pdf < DateFormats.length) {
+    AFDate_KeystrokeEx(DateFormats[pdf]);
+  }
+}
+function AFTime_FormatEx(cFormat) { AFDate_FormatEx(cFormat); }
+function AFTime_Format(pdf) {
+  AFDate_FormatEx(TimeFormats[pdf] !== undefined ? TimeFormats[pdf] : pdf);
+}
+function AFTime_KeystrokeEx(cFormat) { AFDate_KeystrokeEx(cFormat); }
+function AFTime_Keystroke(pdf) {
+  if (pdf >= 0 && pdf < TimeFormats.length) {
+    AFDate_KeystrokeEx(TimeFormats[pdf]);
+  }
+}
+function eMailValidate(str) {
+  return /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(String(str));
+}
+function AFExactMatch(rePatterns, str) {
+  if (rePatterns instanceof RegExp) {
+    var match = String(str).match(rePatterns);
+    return match !== null && match[0] === str;
+  }
+  for (var index = 0; index < rePatterns.length; index++) {
+    var match = String(str).match(rePatterns[index]);
+    if (match !== null && match[0] === str) { return index + 1; }
+  }
+  return 0;
+}
+function __torcular_envelope() {
+  var updates = [];
+  for (var name in __updates) {
+    if (!Object.prototype.hasOwnProperty.call(__updates, name)) { continue; }
+    var value = __updates[name];
+    var kind = typeof value;
+    if (value === undefined || value === null) {
+      value = null;
+    } else if (kind === "number") {
+      if (!isFinite(value)) { value = String(value); }
+    } else if (kind !== "string" && kind !== "boolean") {
+      value = String(value);
+    }
+    updates.push({ name: name, value: value });
+  }
+  var result = event.value;
+  if (result === undefined) { result = null; }
+  return "TJS1:" + JSON.stringify({
+    rc: event.rc !== false,
+    value: result,
+    updates: updates,
+    alerts: __alerts
+  });
+}
+"##;
