@@ -1156,10 +1156,16 @@ event.value = [xfdf, fdf].join("\n---\n");
 var deleted = doc.deletePages(1, 2);
 var moved = doc.movePage(3, 0);
 var same = doc.movePage(0, 0);
+var appended = doc.newPage(-1, 200, 300);
+var before = doc.newPage(1);
+var defaultPage = doc.newPage();
+var badSize = doc.newPage(0, 0, 100);
+var badIndex = doc.newPage(5);
 var badDelete = doc.deletePages(2, 1);
 var outOfRange = doc.deletePages(0, 4);
 var badMove = doc.movePage(4, 0);
-event.value = [deleted, moved, same, badDelete, outOfRange, badMove].join(",");
+event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
+  badIndex, badDelete, outOfRange, badMove].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1171,17 +1177,40 @@ event.value = [deleted, moved, same, badDelete, outOfRange, badMove].join(",");
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,true,false,false,false")
+            Some("true,true,true,4,1,4,-1,-1,false,false,false")
+        );
+        assert_eq!(result.page_edits.len(), 5);
+        assert_eq!(result.page_edits[0], crate::PageEdit::Delete { start: 1, end: 2 });
+        assert_eq!(
+            result.page_edits[1],
+            crate::PageEdit::Move {
+                page: 3,
+                new_index: 0
+            }
         );
         assert_eq!(
-            result.page_edits,
-            vec![
-                crate::PageEdit::Delete { start: 1, end: 2 },
-                crate::PageEdit::Move {
-                    page: 3,
-                    new_index: 0
-                }
-            ]
+            result.page_edits[2],
+            crate::PageEdit::New {
+                page: -1,
+                width: 200.0,
+                height: 300.0
+            }
+        );
+        assert_eq!(
+            result.page_edits[3],
+            crate::PageEdit::New {
+                page: 1,
+                width: 612.0,
+                height: 792.0
+            }
+        );
+        assert_eq!(
+            result.page_edits[4],
+            crate::PageEdit::New {
+                page: -1,
+                width: 612.0,
+                height: 792.0
+            }
         );
     }
 
@@ -1694,7 +1723,7 @@ byName.state = true;
 var afterState = byName.state;
 var missing = doc.getOCGByName("Nope") === null;
 var unsupported = [];
-["extractPages", "insertPages", "newPage"].forEach(function (name) {
+["extractPages", "insertPages", "replacePages"].forEach(function (name) {
   try { doc[name](); } catch (e) { unsupported.push(e.message); }
 });
 var unsupportedOk = unsupported.length === 3 && unsupported.every(function (message) {

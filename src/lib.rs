@@ -923,10 +923,11 @@ pub struct PageBoxEdit {
 }
 
 /// One structural page edit requested by `doc.deletePages`/`doc.movePage`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PageEdit {
     Delete { start: u32, end: u32 },
     Move { page: u32, new_index: u32 },
+    New { page: i32, width: f64, height: f64 },
 }
 
 /// Result of running one field action.
@@ -1810,6 +1811,11 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                                 .get("new_index")
                                 .and_then(serde_json::Value::as_u64)?
                                 as u32,
+                        }),
+                        "new" => Some(PageEdit::New {
+                            page: entry.get("page").and_then(serde_json::Value::as_i64)? as i32,
+                            width: entry.get("width").and_then(serde_json::Value::as_f64)?,
+                            height: entry.get("height").and_then(serde_json::Value::as_f64)?,
                         }),
                         _ => None,
                     }
