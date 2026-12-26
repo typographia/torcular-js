@@ -2466,7 +2466,7 @@ var doc = {
           quadPoints: source.quadPoints.map(function (quad) { return quad.slice(); })
         };
       }.bind(null, object);
-      object.setProps = function (source, props) {
+      object.setProps = function (source, annotation, props) {
         if (!props || typeof props !== "object") { return; }
         var edit = { page: source.page };
         if (source.id) { edit.id = source.id.slice(); }
@@ -2583,8 +2583,24 @@ var doc = {
             changed = true;
           }
         }
-        if (changed) { __annotation_edits.push(edit); }
-      }.bind(null, object);
+        if (changed) {
+          annotation.contents = source.contents;
+          annotation.author = source.author;
+          annotation.subject = source.subject;
+          annotation.name = source.name;
+          annotation.opacity = source.opacity;
+          annotation.flags = source.flags;
+          annotation.color = source.color ? source.color.slice() : null;
+          annotation.fill_color = source.fillColor ? source.fillColor.slice() : null;
+          annotation.border_width = source.borderWidth;
+          annotation.border_style = source.borderStyle;
+          annotation.border_dash = source.borderDash.slice();
+          annotation.border_radii = source.borderRadii ? source.borderRadii.slice() : null;
+          annotation.rect = source.rect ? source.rect.slice() : null;
+          annotation.quad_points = source.quadPoints.map(function (quad) { return quad.slice(); });
+          __annotation_edits.push(edit);
+        }
+      }.bind(null, object, annotation);
       result.push(object);
     }
     return result;
@@ -2883,7 +2899,24 @@ var doc = {
       nEnd === undefined ? null : String(nEnd));
     return false;
   },
-  getAnnot: function () { return null; },
+  getAnnot: function (nPage, cName) {
+    if (arguments.length !== 2) {
+      throw new Error("Document.getAnnot: Incorrect number of parameters passed to function.");
+    }
+    if (__annotations === null || __annotations === undefined) {
+      throw new Error("Document.getAnnot: Object no longer exists.");
+    }
+    var page = Number(nPage);
+    if (!isFinite(page) || Math.floor(page) !== page || page < 0) {
+      throw new Error("Document.getAnnot: Incorrect parameter value.");
+    }
+    var name = String(cName);
+    var list = doc.getAnnots(page);
+    for (var index = 0; index < list.length; index++) {
+      if (String(list[index].name) === name) { return list[index]; }
+    }
+    throw new Error("Document.getAnnot: Object no longer exists.");
+  },
   getAnnot3D: function () { return null; },
   getAnnots3D: function () { return []; },
   getColorConvertAction: function () { return null; },

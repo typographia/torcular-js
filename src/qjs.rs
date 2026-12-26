@@ -1722,7 +1722,7 @@ var values = [
   typeof doc.encryptUsingPolicy, doc.encryptUsingPolicy(),
   typeof doc.exportXFAData, doc.exportXFAData("/tmp/x.xml"),
   typeof doc.flattenPages, doc.flattenPages(0, 1),
-  typeof doc.getAnnot, doc.getAnnot(0, 0),
+  typeof doc.getAnnot, (function () { try { return doc.getAnnot(0, 0); } catch (error) { return "error"; } })(),
   typeof doc.getAnnot3D, doc.getAnnot3D(0, 0),
   typeof doc.getAnnots3D, doc.getAnnots3D(0).length,
   typeof doc.getColorConvertAction, doc.getColorConvertAction(),
@@ -2295,8 +2295,15 @@ var all = doc.getAnnots();
 var page0 = doc.getAnnots({ nPage: 0 });
 var page1 = doc.getAnnots(1);
 var first = all[0];
+var looked = doc.getAnnot(0, "n1");
+var lookedBefore = looked.contents;
 first.setProps({ contents: "Edited", color: [0, 0.5, 1], flags: 2 });
 first.setProps({ print: true, noView: true, author: "Bob", name: "n2", subject: "Sub", opacity: 0.4, borderWidth: 2.5, borderStyle: "s", fillColor: [0.9, 0.8, 0.7] });
+var renamed = doc.getAnnot(0, "n2");
+var missing = "none";
+try { doc.getAnnot(0, "n1"); } catch (error) { missing = /Object no longer exists/.test(String(error.message || error)) ? "err" : "other"; }
+var arity = "none";
+try { doc.getAnnot(0); } catch (error) { arity = /Incorrect number of parameters/.test(String(error.message || error)) ? "arity" : "other"; }
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
@@ -2306,7 +2313,8 @@ event.value = [
   first.getProps().contents, first.id.join(":"), first.author, first.name,
   first.borderWidth, first.borderStyle, first.subject, first.opacity,
   first.fillColor.join(","), first.locked, first.noZoom, first.noRotate,
-  first.toggleNoView, first.lockedContents
+  first.toggleNoView, first.lockedContents,
+  lookedBefore, renamed.contents, missing, arity
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2319,7 +2327,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7|false|false|false|false|false")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7|false|false|false|false|false|Note|Edited|err|arity")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
