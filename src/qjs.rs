@@ -1215,6 +1215,34 @@ event.value = [deleted, moved, same, appended, before, defaultPage, badSize,
     }
 
     #[test]
+    fn initial_button_captions_are_visible_on_field_and_widget() {
+        use crate::{FieldEntry, FieldKind, FieldWidget};
+        let event = FieldEvent::new("button", JsValue::String("Off".to_string()));
+        let mut widget = FieldWidget::new().with_page(Some(0));
+        widget.caption = Some("Go".to_string());
+        widget.rollover_caption = Some("Roll".to_string());
+        widget.down_caption = Some("Down".to_string());
+        let fields = [FieldEntry::new("button", JsValue::String("Off".to_string()))
+            .with_kind(FieldKind::Button)
+            .with_widgets(vec![widget])];
+        let script = r#"
+var button = getField("button");
+var widget = button.getWidget(0);
+event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
+  button.buttonGetCaption(2), widget.caption].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("Go|Roll|Down|Go"));
+    }
+
+    #[test]
     fn doc_set_page_boxes_normalizes_and_records_edits() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];

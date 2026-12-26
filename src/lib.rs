@@ -539,6 +539,12 @@ pub struct FieldWidget {
     pub border_width: Option<f32>,
     /// Widget `/BS /S` border style.
     pub border_style: Option<String>,
+    /// Normal button caption (`/MK /CA`).
+    pub caption: Option<String>,
+    /// Rollover button caption (`/MK /RC`).
+    pub rollover_caption: Option<String>,
+    /// Down button caption (`/MK /AC`).
+    pub down_caption: Option<String>,
 }
 
 impl FieldWidget {
@@ -1279,6 +1285,50 @@ fn action_program_inner(
                 program.push_str(" }");
             }
             program.push_str("];\n");
+            let captions: Vec<[Option<String>; 3]> = field
+                .widgets
+                .iter()
+                .map(|widget| {
+                    [
+                        widget.caption.clone(),
+                        widget.rollover_caption.clone(),
+                        widget.down_caption.clone(),
+                    ]
+                })
+                .collect();
+            if captions.iter().any(|faces| faces.iter().any(Option::is_some)) {
+                let first = &captions[0];
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].button_captions = [");
+                for (face, caption) in first.iter().enumerate() {
+                    if face > 0 {
+                        program.push_str(", ");
+                    }
+                    match caption {
+                        Some(caption) => {
+                            program.push_str(&JsValue::String(caption.clone()).js_literal())
+                        }
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].widget_captions = [");
+                for (index, faces) in captions.iter().enumerate() {
+                    if index > 0 {
+                        program.push_str(", ");
+                    }
+                    match &faces[0] {
+                        Some(caption) => {
+                            program.push_str(&JsValue::String(caption.clone()).js_literal())
+                        }
+                        None => program.push_str("null"),
+                    }
+                }
+                program.push_str("];\n");
+            }
             let text_colors: Vec<Option<[f32; 3]>> =
                 field.widgets.iter().map(|widget| widget.text_color).collect();
             let fill_colors: Vec<Option<[f32; 3]>> =
