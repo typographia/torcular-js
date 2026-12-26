@@ -1043,6 +1043,45 @@ event.value = initial;
     }
 
     #[test]
+    fn widget_colors_initialize_and_write_widget_mutations() {
+        use crate::{FieldEntry, FieldKind, FieldWidget};
+        let event = FieldEvent::new("note", JsValue::String("x".to_string()));
+        let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))
+            .with_kind(FieldKind::Text)
+            .with_widgets(vec![FieldWidget::new()
+                .with_page(Some(0))
+                .with_text_color([0.25, 0.5, 0.75])
+                .with_fill_color([0.125, 0.25, 0.5])
+                .with_border_color([0.0, 0.25, 1.0])])];
+        let script = r#"
+var widget = getField("note").getWidget(0);
+var initial = [widget.color.join(":"), widget.textColor.join(":"),
+  widget.fillColor.join(":"), widget.backgroundColor.join(":"),
+  widget.borderColor.join(":"), widget.strokeColor.join(":")].join(",");
+widget.color = [0.5, 0.25, 0.75];
+widget.fillColor = [0.25, 0.5, 0.75];
+widget.borderColor = [0.75, 0.5, 0.25];
+event.value = initial;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("0.25:0.5:0.75,0.25:0.5:0.75,0.125:0.25:0.5,0.125:0.25:0.5,0:0.25:1,0:0.25:1")
+        );
+        let widget = &result.mutations[0].widgets[0];
+        assert_eq!(widget.color, Some(vec![0.5, 0.25, 0.75]));
+        assert_eq!(widget.background, Some(vec![0.25, 0.5, 0.75]));
+        assert_eq!(widget.border_color, Some(vec![0.75, 0.5, 0.25]));
+    }
+
+    #[test]
     fn button_import_icon_records_an_unsupported_effect() {
         use crate::{FieldEntry, FieldKind};
         let event = FieldEvent::new("button", JsValue::String("Off".to_string()));

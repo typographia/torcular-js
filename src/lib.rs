@@ -529,6 +529,12 @@ pub struct FieldWidget {
     pub rotation: Option<i64>,
     /// Widget annotation `/F` flags, when known.
     pub annotation_flags: Option<u32>,
+    /// Caption/mark colour from `/MK /C`.
+    pub text_color: Option<[f32; 3]>,
+    /// Background colour from `/MK /BG`.
+    pub fill_color: Option<[f32; 3]>,
+    /// Border colour from `/MK /BC`.
+    pub border_color: Option<[f32; 3]>,
 }
 
 impl FieldWidget {
@@ -558,6 +564,21 @@ impl FieldWidget {
 
     pub fn with_annotation_flags(mut self, flags: u32) -> Self {
         self.annotation_flags = Some(flags);
+        self
+    }
+
+    pub fn with_text_color(mut self, color: [f32; 3]) -> Self {
+        self.text_color = Some(color);
+        self
+    }
+
+    pub fn with_fill_color(mut self, color: [f32; 3]) -> Self {
+        self.fill_color = Some(color);
+        self
+    }
+
+    pub fn with_border_color(mut self, color: [f32; 3]) -> Self {
+        self.border_color = Some(color);
         self
     }
 }
@@ -950,6 +971,40 @@ fn push_js_color(program: &mut String, key: &str, color: [f32; 3]) {
     program.push(']');
 }
 
+fn push_widget_color_array(
+    program: &mut String,
+    name: &str,
+    key: &str,
+    colors: &[Option<[f32; 3]>],
+) {
+    if colors.iter().all(Option::is_none) {
+        return;
+    }
+    program.push_str("__fields[");
+    program.push_str(name);
+    program.push_str("].");
+    program.push_str(key);
+    program.push_str(" = [");
+    for (index, color) in colors.iter().enumerate() {
+        if index > 0 {
+            program.push_str(", ");
+        }
+        match color {
+            Some([r, g, b]) => {
+                program.push('[');
+                program.push_str(&JsValue::Number(f64::from(*r)).js_literal());
+                program.push_str(", ");
+                program.push_str(&JsValue::Number(f64::from(*g)).js_literal());
+                program.push_str(", ");
+                program.push_str(&JsValue::Number(f64::from(*b)).js_literal());
+                program.push(']');
+            }
+            None => program.push_str("null"),
+        }
+    }
+    program.push_str("];\n");
+}
+
 fn action_program_inner(
     kind: ActionKind,
     event: &FieldEvent,
@@ -1183,6 +1238,15 @@ fn action_program_inner(
                 program.push_str(" }");
             }
             program.push_str("];\n");
+            let text_colors: Vec<Option<[f32; 3]>> =
+                field.widgets.iter().map(|widget| widget.text_color).collect();
+            let fill_colors: Vec<Option<[f32; 3]>> =
+                field.widgets.iter().map(|widget| widget.fill_color).collect();
+            let border_colors: Vec<Option<[f32; 3]>> =
+                field.widgets.iter().map(|widget| widget.border_color).collect();
+            push_widget_color_array(&mut program, &name, "widget_colors", &text_colors);
+            push_widget_color_array(&mut program, &name, "widget_backgrounds", &fill_colors);
+            push_widget_color_array(&mut program, &name, "widget_borders", &border_colors);
         }
     }
 
