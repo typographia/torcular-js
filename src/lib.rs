@@ -602,6 +602,10 @@ pub struct FieldEntry {
     pub page: Option<u32>,
     /// Field rectangle in PDF user space `[left, bottom, right, top]`.
     pub rect: Option<[f64; 4]>,
+    /// Alternate user-facing field name (`/TU`).
+    pub user_name: Option<String>,
+    /// Submission mapping name (`/TM`).
+    pub submit_name: Option<String>,
     /// `/Ff` ReadOnly bit.
     pub read_only: bool,
     /// `/Ff` Required bit.
@@ -640,6 +644,8 @@ impl FieldEntry {
             kind: FieldKind::Text,
             page: None,
             rect: None,
+            user_name: None,
+            submit_name: None,
             read_only: false,
             required: false,
             default_value: None,
@@ -706,6 +712,16 @@ impl FieldEntry {
 
     pub fn with_rect(mut self, rect: [f64; 4]) -> Self {
         self.rect = Some(rect);
+        self
+    }
+
+    pub fn with_user_name(mut self, name: impl Into<String>) -> Self {
+        self.user_name = Some(name.into());
+        self
+    }
+
+    pub fn with_submit_name(mut self, name: impl Into<String>) -> Self {
+        self.submit_name = Some(name.into());
         self
     }
 
@@ -920,6 +936,14 @@ fn action_program_inner(
                 program.push_str(&JsValue::Number(*component).js_literal());
             }
             program.push(']');
+        }
+        if let Some(user_name) = &field.user_name {
+            program.push_str(", user_name: ");
+            program.push_str(&JsValue::String(user_name.clone()).js_literal());
+        }
+        if let Some(submit_name) = &field.submit_name {
+            program.push_str(", submit_name: ");
+            program.push_str(&JsValue::String(submit_name.clone()).js_literal());
         }
         if field.read_only {
             program.push_str(", readonly: true");

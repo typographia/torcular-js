@@ -670,6 +670,26 @@ function __fieldObject(name) {
     },
     set: function () { throw new Error("field.rect is read-only"); }
   });
+  Object.defineProperty(object, "userName", {
+    enumerable: true,
+    get: function () {
+      return entry.user_name === undefined || entry.user_name === null ? "" : String(entry.user_name);
+    },
+    set: function (value) {
+      entry.user_name = value === null || value === undefined ? "" : String(value);
+      __fieldMutation(name).user_name = entry.user_name;
+    }
+  });
+  Object.defineProperty(object, "submitName", {
+    enumerable: true,
+    get: function () {
+      return entry.submit_name === undefined || entry.submit_name === null ? "" : String(entry.submit_name);
+    },
+    set: function (value) {
+      entry.submit_name = value === null || value === undefined ? "" : String(value);
+      __fieldMutation(name).submit_name = entry.submit_name;
+    }
+  });
   Object.defineProperty(object, "type", {
     enumerable: true,
     get: function () {

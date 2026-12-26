@@ -152,6 +152,10 @@ pub struct FieldMutation {
     pub name: String,
     /// `/Ff` field flags; `None` leaves them unchanged.
     pub flags: Option<u32>,
+    /// `/TU` alternate user-facing field name.
+    pub user_name: Option<String>,
+    /// `/TM` mapping name used for form submission.
+    pub submit_name: Option<String>,
     /// Annotation `/F` flags (visibility, printing, NoView); `None` leaves
     /// them unchanged.
     pub annotation_flags: Option<u32>,
@@ -214,6 +218,12 @@ impl FieldMutation {
         }
         if other.flags.is_some() {
             self.flags = other.flags;
+        }
+        if other.user_name.is_some() {
+            self.user_name = other.user_name.clone();
+        }
+        if other.submit_name.is_some() {
+            self.submit_name = other.submit_name.clone();
         }
         if other.annotation_flags.is_some() {
             self.annotation_flags = other.annotation_flags;
@@ -737,6 +747,14 @@ pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation>
         .get("flags")
         .and_then(json_u64)
         .and_then(|flags| u32::try_from(flags).ok());
+    mutation.user_name = object
+        .get("user_name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    mutation.submit_name = object
+        .get("submit_name")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
     mutation.annotation_flags = object
         .get("annotation_flags")
         .and_then(json_u64)

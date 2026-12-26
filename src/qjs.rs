@@ -1197,6 +1197,8 @@ note.bgColor = ["RGB", 0.1, 0.2, 0.3];
 note.fgColor = ["G", 0.4];
 note.radiosInUnison = true;
 note.commitOnSelChange = true;
+note.userName = "Friendly";
+note.submitName = "friendly_name";
 widget.print = false;
 var afterWidget = [note.display, widget.display, widget.hidden, note.print].join(",");
 widget.readonly = true;
@@ -1228,6 +1230,8 @@ event.value = [initial, hidden, noPrint, noView, hiddenAgain, printable,
         assert_eq!(mutation.max_len, Some(7));
         assert_eq!(mutation.fill_color, Some(vec![0.1, 0.2, 0.3]));
         assert_eq!(mutation.text_color, Some(vec![0.4]));
+        assert_eq!(mutation.user_name.as_deref(), Some("Friendly"));
+        assert_eq!(mutation.submit_name.as_deref(), Some("friendly_name"));
         assert_eq!(mutation.widgets[0].rotation, Some(90));
         assert_eq!(mutation.widgets[0].background, Some(vec![0.5]));
         assert_eq!(mutation.widgets[0].color, Some(vec![1.0, 0.0, 0.0]));
