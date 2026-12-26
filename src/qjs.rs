@@ -2017,7 +2017,9 @@ event.value = [info.signed, info.status, info.filter, info.subFilter, info.signe
                 rect: Some([10.0, 20.0, 30.0, 40.0]),
                 contents: Some("Note".to_string()),
                 author: Some("Ann".to_string()),
+                subject: Some("Initial".to_string()),
                 name: Some("n1".to_string()),
+                opacity: Some(0.8),
                 flags: 2 | 4 | 64,
                 has_appearance: true,
                 color: Some([0.5, 0.25, 1.0]),
@@ -2043,7 +2045,7 @@ var page0 = doc.getAnnots({ nPage: 0 });
 var page1 = doc.getAnnots(1);
 var first = all[0];
 first.setProps({ contents: "Edited", color: [0, 0.5, 1], flags: 2 });
-first.setProps({ print: true, noView: true, author: "Bob", name: "n2", borderWidth: 2.5, borderStyle: "s" });
+first.setProps({ print: true, noView: true, author: "Bob", name: "n2", subject: "Sub", opacity: 0.4, borderWidth: 2.5, borderStyle: "s" });
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
@@ -2051,7 +2053,7 @@ event.value = [
   first.borderRadii.join(":"), first.quadPoints.length,
   page0.length, page1.length, page1[0].uri, page1[0].hidden,
   first.getProps().contents, first.id.join(":"), first.author, first.name,
-  first.borderWidth, first.borderStyle
+  first.borderWidth, first.borderStyle, first.subject, first.opacity
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2064,7 +2066,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
@@ -2078,6 +2080,8 @@ event.value = [
         assert_eq!(flag_edit.name.as_deref(), Some("n2"));
         assert_eq!(flag_edit.border_width, Some(2.5));
         assert_eq!(flag_edit.border_style.as_deref(), Some("solid"));
+        assert_eq!(flag_edit.subject.as_deref(), Some("Sub"));
+        assert_eq!(flag_edit.opacity, Some(0.4));
     }
 
     #[test]

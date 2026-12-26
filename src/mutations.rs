@@ -182,6 +182,10 @@ pub struct AnnotationEdit {
     pub author: Option<String>,
     /// New `/NM` name.
     pub name: Option<String>,
+    /// New `/Subj` subject.
+    pub subject: Option<String>,
+    /// New `/CA` opacity.
+    pub opacity: Option<f32>,
     /// New `/BS /W` border width.
     pub border_width: Option<f32>,
     /// New `/BS /S` border style.
@@ -865,6 +869,14 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         .get("name")
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
+    let subject = object
+        .get("subject")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let opacity = object
+        .get("opacity")
+        .and_then(json_f64)
+        .map(|value| value.clamp(0.0, 1.0) as f32);
     let border_width = object
         .get("border_width")
         .and_then(json_f64)
@@ -879,6 +891,8 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         && flags.is_none()
         && author.is_none()
         && name.is_none()
+        && subject.is_none()
+        && opacity.is_none()
         && border_width.is_none()
         && border_style.is_none()
     {
@@ -893,6 +907,8 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         flags,
         author,
         name,
+        subject,
+        opacity,
         border_width,
         border_style,
     })

@@ -523,7 +523,9 @@ pub struct AnnotInfo {
     pub rect: Option<[f64; 4]>,
     pub contents: Option<String>,
     pub author: Option<String>,
+    pub subject: Option<String>,
     pub name: Option<String>,
+    pub opacity: Option<f32>,
     pub flags: u32,
     pub has_appearance: bool,
     pub color: Option<[f32; 3]>,
@@ -1838,8 +1840,12 @@ fn js_annotations_literal(annotations: &[AnnotInfo]) -> String {
         out.push_str(&js_optional_string(annotation.contents.as_deref()));
         out.push_str(", author: ");
         out.push_str(&js_optional_string(annotation.author.as_deref()));
+        out.push_str(", subject: ");
+        out.push_str(&js_optional_string(annotation.subject.as_deref()));
         out.push_str(", name: ");
         out.push_str(&js_optional_string(annotation.name.as_deref()));
+        out.push_str(", opacity: ");
+        out.push_str(&js_optional_number(annotation.opacity.map(f64::from)));
         out.push_str(", flags: ");
         out.push_str(&annotation.flags.to_string());
         out.push_str(", has_appearance: ");

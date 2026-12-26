@@ -2261,7 +2261,9 @@ var doc = {
         rect: annotation.rect ? annotation.rect.slice() : null,
         contents: annotation.contents === null || annotation.contents === undefined ? "" : String(annotation.contents),
         author: annotation.author === null || annotation.author === undefined ? "" : String(annotation.author),
+        subject: annotation.subject === null || annotation.subject === undefined ? "" : String(annotation.subject),
         name: annotation.name === null || annotation.name === undefined ? "" : String(annotation.name),
+        opacity: annotation.opacity === null || annotation.opacity === undefined ? 1 : Number(annotation.opacity),
         flags: flags,
         hidden: !!(flags & 2),
         print: !!(flags & 4),
@@ -2282,7 +2284,8 @@ var doc = {
         return {
           type: source.type, subtype: source.subtype, id: source.id ? source.id.slice() : null,
           page: source.page, rect: source.rect ? source.rect.slice() : null,
-          contents: source.contents, author: source.author, name: source.name,
+          contents: source.contents, author: source.author, subject: source.subject,
+          name: source.name, opacity: source.opacity,
           flags: source.flags, hidden: source.hidden, print: source.print,
           noView: source.noView, readOnly: source.readOnly,
           color: source.color ? source.color.slice() : null,
@@ -2312,6 +2315,20 @@ var doc = {
           source.name = props.name === null ? "" : String(props.name);
           edit.name = source.name;
           changed = true;
+        }
+        if (props.subject !== undefined) {
+          source.subject = props.subject === null ? "" : String(props.subject);
+          edit.subject = source.subject;
+          changed = true;
+        }
+        if (props.opacity !== undefined) {
+          var nextOpacity = Number(props.opacity);
+          if (isFinite(nextOpacity)) {
+            nextOpacity = Math.max(0, Math.min(1, nextOpacity));
+            source.opacity = nextOpacity;
+            edit.opacity = nextOpacity;
+            changed = true;
+          }
         }
         if (props.borderWidth !== undefined) {
           var nextWidth = Number(props.borderWidth);
