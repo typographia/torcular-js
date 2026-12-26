@@ -8,6 +8,7 @@ pub(crate) const RUNTIME_JS: &str = r##"var __alerts = [];
 var __updates = Object.create(null);
 var __field_cache = Object.create(null);
 var __effects = [];
+var __info_edits = Object.create(null);
 var __mutations = Object.create(null);
 var __event_rich_value = [];
 var __calculate_now = false;
@@ -1782,6 +1783,42 @@ function __pdfStringBytes(value) {
   }
   return "(" + out + ")";
 }
+var __doc_info = {};
+function __defineDocInfoProp(key, target) {
+  Object.defineProperty(__doc_info, key, {
+    enumerable: true,
+    get: function () {
+      return __doc_meta[target] === null || __doc_meta[target] === undefined
+        ? "" : String(__doc_meta[target]);
+    },
+    set: function (value) {
+      var text = value === null || value === undefined ? "" : String(value);
+      __doc_meta[target] = text;
+      var docKey = null;
+      if (target === "creation_date") { docKey = "creationDate"; }
+      else if (target === "modification_date") { docKey = "modDate"; }
+      else { docKey = target; }
+      if (docKey) { __info_edits[docKey] = text; }
+      if (docKey && typeof doc !== "undefined" && doc) { doc[docKey] = text; }
+    }
+  });
+}
+__defineDocInfoProp("title", "title");
+__defineDocInfoProp("author", "author");
+__defineDocInfoProp("subject", "subject");
+__defineDocInfoProp("keywords", "keywords");
+__defineDocInfoProp("creator", "creator");
+__defineDocInfoProp("producer", "producer");
+__defineDocInfoProp("creationdate", "creation_date");
+__defineDocInfoProp("creationDate", "creation_date");
+__defineDocInfoProp("moddate", "modification_date");
+__defineDocInfoProp("modDate", "modification_date");
+Object.defineProperty(__doc_info, "authors", {
+  enumerable: true,
+  get: function () {
+    return __doc_meta.author ? [String(__doc_meta.author)] : [];
+  }
+});
 var doc = {
   numFields: __field_names.length,
   numPages: __num_pages,
@@ -1798,17 +1835,7 @@ var doc = {
   filesize: __doc_meta.file_size,
   URL: __doc_meta.url,
   path: __doc_meta.path,
-  info: {
-    title: __doc_meta.title,
-    author: __doc_meta.author,
-    authors: __doc_meta.author ? [__doc_meta.author] : [],
-    subject: __doc_meta.subject,
-    keywords: __doc_meta.keywords,
-    creator: __doc_meta.creator,
-    producer: __doc_meta.producer,
-    creationdate: __doc_meta.creation_date,
-    moddate: __doc_meta.modification_date
-  },
+  info: __doc_info,
   getField: getField,
   getFieldNames: function () { return __field_names.slice(); },
   getFields: function () {
@@ -2941,7 +2968,8 @@ function __torcular_envelope() {
     effects: __effects,
     calculateNow: !!__calculate_now,
     mutations: mutations,
-    ocg_mutations: __ocg_mutations
+    ocg_mutations: __ocg_mutations,
+    info_edits: __info_edits
   });
 }
 "##;

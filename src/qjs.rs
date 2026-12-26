@@ -1149,6 +1149,50 @@ event.value = [xfdf, fdf].join("\n---\n");
     }
 
     #[test]
+    fn doc_info_setters_record_metadata_edits() {
+        use crate::DocumentMeta;
+        let meta = DocumentMeta {
+            title: "Old".to_string(),
+            author: "Alice".to_string(),
+            ..DocumentMeta::default()
+        };
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_document(meta);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+doc.info.title = "New";
+doc.info.author = "Bob";
+doc.info.creationdate = "D:20260101000000Z";
+doc.info.modDate = "D:20260102000000Z";
+event.value = [doc.info.title, doc.info.author, doc.info.creationDate,
+  doc.info.moddate, doc.title].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("New|Bob|D:20260101000000Z|D:20260102000000Z|New")
+        );
+        let edits: std::collections::BTreeMap<String, String> =
+            result.info_edits.into_iter().collect();
+        assert_eq!(edits.get("title").map(String::as_str), Some("New"));
+        assert_eq!(edits.get("author").map(String::as_str), Some("Bob"));
+        assert_eq!(
+            edits.get("creationDate").map(String::as_str),
+            Some("D:20260101000000Z")
+        );
+        assert_eq!(
+            edits.get("modDate").map(String::as_str),
+            Some("D:20260102000000Z")
+        );
+    }
+
+    #[test]
     fn doc_get_print_params_returns_mutable_defaults() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];

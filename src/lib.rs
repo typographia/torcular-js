@@ -930,6 +930,9 @@ pub struct ActionResult {
     pub mutations: Vec<FieldMutation>,
     /// Optional-content visibility changes written by the script.
     pub ocg_mutations: Vec<OcgStateMutation>,
+    /// Document `/Info` edits written through `doc.info` (`creation_date` /
+    /// `modification_date` keys match [`DocumentMeta`]).
+    pub info_edits: Vec<(String, String)>,
 }
 
 impl ActionResult {
@@ -1727,6 +1730,18 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let info_edits = object
+        .get("info_edits")
+        .and_then(serde_json::Value::as_object)
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|(key, value)| {
+                    value.as_str().map(|text| (key.clone(), text.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -1737,6 +1752,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             calculate_now,
             mutations,
             ocg_mutations,
+            info_edits,
         });
     }
     if kind.produces_value() {
@@ -1749,6 +1765,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             calculate_now,
             mutations,
             ocg_mutations,
+            info_edits,
         });
     }
     if kind.is_document_or_page() {
@@ -1761,6 +1778,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             calculate_now,
             mutations,
             ocg_mutations,
+            info_edits,
         });
     }
     Ok(ActionResult {
@@ -1772,6 +1790,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         calculate_now,
         mutations,
         ocg_mutations,
+        info_edits,
     })
 }
 
@@ -1792,6 +1811,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             calculate_now: false,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
+            info_edits: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -1807,6 +1827,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             calculate_now: false,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
+            info_edits: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -1818,6 +1839,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             calculate_now: false,
             mutations: Vec::new(),
             ocg_mutations: Vec::new(),
+            info_edits: Vec::new(),
         })
     }
 }
