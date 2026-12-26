@@ -1252,14 +1252,16 @@ event.value = [button.buttonGetCaption(0), button.buttonGetCaption(1),
     #[test]
     fn field_set_action_records_action_mutations() {
         let event = FieldEvent::new("note", JsValue::String("x".to_string()));
-        let fields = [crate::FieldEntry::new("note", JsValue::String("x".to_string()))];
+        let fields = [crate::FieldEntry::new("note", JsValue::String("x".to_string()))
+            .with_action("Keystroke", "initial();")];
         let script = r#"
 var note = getField("note");
+var initial = note.getAction("K");
 note.setAction("Keystroke", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);");
 note.setAction("Validate", "event.rc = true;");
 var beforeDelete = note.getAction("Validate");
 note.deleteAction("Validate");
-event.value = beforeDelete + ":" + note.getAction("Validate");
+event.value = beforeDelete + "|" + initial + ":" + note.getAction("Validate");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1271,7 +1273,7 @@ event.value = beforeDelete + ":" + note.getAction("Validate");
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("event.rc = true;:")
+            Some("event.rc = true;|initial();:")
         );
         assert_eq!(result.mutations[0].actions.len(), 3);
         assert_eq!(result.mutations[0].actions[0].trigger, "Keystroke");

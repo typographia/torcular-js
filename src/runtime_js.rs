@@ -24,6 +24,14 @@ function __fieldMutation(name) {
   }
   return mutation;
 }
+function __actionTrigger(trigger) {
+  var lower = String(trigger).toLowerCase();
+  if (lower === "k" || lower === "keystroke") { return "Keystroke"; }
+  if (lower === "f" || lower === "format") { return "Format"; }
+  if (lower === "v" || lower === "validate") { return "Validate"; }
+  if (lower === "c" || lower === "calculate") { return "Calculate"; }
+  return trigger;
+}
 function __normalizeRichSegments(value) {
   if (value === null || value === undefined) { return []; }
   var list = Array.isArray(value) ? value : [value];
@@ -1471,6 +1479,7 @@ function __fieldObject(name) {
   };
   object.setAction = function (cTrigger, cScript) {
     if (typeof cTrigger !== "string" || typeof cScript !== "string") { return; }
+    cTrigger = __actionTrigger(cTrigger);
     if (!entry.actions) { entry.actions = Object.create(null); }
     if (!entry.actions[cTrigger]) { entry.actions[cTrigger] = []; }
     entry.actions[cTrigger].push(cScript);
@@ -1480,12 +1489,13 @@ function __fieldObject(name) {
   };
   object.getAction = function (cTrigger) {
     if (typeof cTrigger !== "string" || !entry.actions) { return ""; }
-    var scripts = entry.actions[cTrigger];
+    var scripts = entry.actions[__actionTrigger(cTrigger)];
     if (!scripts || scripts.length === 0) { return ""; }
     return String(scripts[scripts.length - 1]);
   };
   object.deleteAction = function (cTrigger) {
     if (typeof cTrigger !== "string") { return; }
+    cTrigger = __actionTrigger(cTrigger);
     if (entry.actions) { delete entry.actions[cTrigger]; }
     var mutation = __fieldMutation(name);
     if (!Array.isArray(mutation.actions)) { mutation.actions = []; }

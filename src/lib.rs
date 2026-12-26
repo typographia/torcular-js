@@ -688,6 +688,8 @@ pub struct FieldEntry {
     pub widgets: Vec<FieldWidget>,
     /// Annotation `/F` flags backing `field.display` / `hidden` / `print`.
     pub annotation_flags: Option<u32>,
+    /// Initial `/AA` actions `(trigger, script)` in semantic order.
+    pub actions: Vec<(String, String)>,
 }
 
 impl FieldEntry {
@@ -719,7 +721,13 @@ impl FieldEntry {
             default_appearance: None,
             widgets: Vec::new(),
             annotation_flags: None,
+            actions: Vec::new(),
         }
+    }
+
+    pub fn with_action(mut self, trigger: impl Into<String>, script: impl Into<String>) -> Self {
+        self.actions.push((trigger.into(), script.into()));
+        self
     }
 
     pub fn with_default_value(mut self, value: JsValue) -> Self {
@@ -1244,6 +1252,20 @@ fn action_program_inner(
             program.push_str("].annotation_flags = ");
             program.push_str(&annotation_flags.to_string());
             program.push_str(";\n");
+        }
+        if !field.actions.is_empty() {
+            program.push_str("__fields[");
+            program.push_str(&name);
+            program.push_str("].actions = Object.create(null);\n");
+            for (trigger, script) in &field.actions {
+                program.push_str("__fields[");
+                program.push_str(&name);
+                program.push_str("].actions[");
+                program.push_str(&JsValue::String(trigger.clone()).js_literal());
+                program.push_str("] = [");
+                program.push_str(&JsValue::String(script.clone()).js_literal());
+                program.push_str("];\n");
+            }
         }
         if !field.widgets.is_empty() {
             program.push_str("__fields[");
