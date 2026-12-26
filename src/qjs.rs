@@ -414,4 +414,112 @@ mod tests {
         .unwrap();
         assert!(!result.accepted);
     }
+
+    #[test]
+    fn field_objects_are_live_and_carry_document_metadata() {
+        use crate::FieldKind;
+        let event = FieldEvent::new("total", JsValue::Number(1.0)).with_page(Some(0));
+        let fields = [
+            FieldEntry::new("a", JsValue::Number(2.0))
+                .with_page(Some(0))
+                .with_read_only(true),
+            FieldEntry::new("b", JsValue::String("3".to_string()))
+                .with_kind(FieldKind::ComboBox)
+                .with_required(true),
+        ];
+        let script = r#"
+var a = this.getField("a");
+var b = doc.getField("b");
+var metadata = b.kind === "combobox" && b.type === "combobox" && a.readonly === true &&
+  b.required === true && a.type === "text" &&
+  doc.getFieldNames().join(",") === "a,b" && this.name === "total";
+a.value = 10;
+b.value = "7";
+var total = Number(doc.getField("a").value) + Number(this.getField("b").value) + a.page;
+event.value = (metadata ? 1 : 0) + (total === 17 ? 1 : 0);
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value, Some(JsValue::Number(2.0)));
+        assert_eq!(result.update_string("a").as_deref(), Some("10"));
+        assert_eq!(result.update_string("b").as_deref(), Some("7"));
+    }
+
+    #[test]
+    fn validate_this_value_write_back_and_alerts_are_reported() {
+        let event = FieldEvent::new("f", JsValue::String("x".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Validate,
+            &event,
+            "app.alert(\"normalising\", event.value); this.value = this.value + \"!\";",
+            &[],
+        )
+        .unwrap();
+        assert!(result.accepted);
+        assert_eq!(result.value_string().as_deref(), Some("x!"));
+        assert_eq!(result.update_string("f").as_deref(), Some("x!"));
+        assert_eq!(result.alerts, ["normalising x"]);
+    }
+
+    #[test]
+    fn af_range_validate_rejects_and_alerts() {
+        let event = FieldEvent::new("n", JsValue::String("9".to_string()));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Validate,
+            &event,
+            "AFRange_Validate(false, 0, true, 5);",
+            &[],
+        )
+        .unwrap();
+        assert!(!result.accepted);
+        assert_eq!(result.value_string().as_deref(), Some("9"));
+        assert!(result
+            .alerts
+            .iter()
+            .any(|alert| alert.contains("less than 5")));
+    }
+
+    #[test]
+    fn af_number_percent_and_simple_helpers_format_values() {
+        let event = FieldEvent::new("n", JsValue::Number(1234.5));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFNumber_Format(2, 0, 0, 0, \"$\", true);",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("$1,234.50"));
+
+        let event = FieldEvent::new("p", JsValue::Number(0.125));
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Format,
+            &event,
+            "AFPercent_Format(1, 0, false);",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("12.5%"));
+
+        let event = FieldEvent::new("sum", JsValue::Null);
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            "event.value = AFSimple(\"SUM\", \"2\", \"3\") + Number(AFMakeNumber(\"4,5\"));",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value, Some(JsValue::Number(9.5)));
+    }
 }
