@@ -3198,7 +3198,27 @@ var doc = {
     return false;
   },
   setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
-  setPageAction: function () { __recordEffect("setPageAction", null, null); return false; },
+  setPageAction: function (nPage, cTrigger, cScript) {
+    if (nPage && typeof nPage === "object") {
+      var params = nPage;
+      nPage = params.nPage;
+      cTrigger = params.cTrigger;
+      cScript = params.cScript;
+    }
+    var page = Math.floor(Number(nPage));
+    if (!isFinite(page) || page < 0 || page >= __num_pages) { return false; }
+    var trigger = String(cTrigger === undefined || cTrigger === null ? "" : cTrigger)
+      .toLowerCase();
+    if (trigger === "open" || trigger === "o") { trigger = "Open"; }
+    else if (trigger === "close" || trigger === "c") { trigger = "Close"; }
+    else { return false; }
+    var script = cScript === undefined || cScript === null ? "" : String(cScript);
+    var remove = script.length === 0;
+    __page_edits.push({
+      op: "page_action", page: page, trigger: trigger, script: script, remove: remove
+    });
+    return true;
+  },
   setPageLabels: function (nPage, aLabel) {
     var page = nPage === undefined || nPage === null ? 0 : Math.floor(Number(nPage));
     if (!isFinite(page) || page < 0 || page >= __num_pages) { return false; }

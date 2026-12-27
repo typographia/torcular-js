@@ -1010,6 +1010,7 @@ pub enum PageEdit {
     Rotate { start: u32, end: u32, rotation: i32 },
     Labels { labels: Vec<String> },
     TabOrder { page: u32, order: String },
+    PageAction { page: u32, trigger: String, script: String, remove: bool },
     Transitions {
         start: u32,
         end: u32,
@@ -2200,6 +2201,12 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                         "tab_order" => Some(PageEdit::TabOrder {
                             page: entry.get("page").and_then(serde_json::Value::as_u64)? as u32,
                             order: entry.get("order")?.as_str()?.to_string(),
+                        }),
+                        "page_action" => Some(PageEdit::PageAction {
+                            page: entry.get("page").and_then(serde_json::Value::as_u64)? as u32,
+                            trigger: entry.get("trigger")?.as_str()?.to_string(),
+                            script: entry.get("script")?.as_str()?.to_string(),
+                            remove: entry.get("remove").and_then(serde_json::Value::as_bool)?,
                         }),
                         "transitions" => Some(PageEdit::Transitions {
                             start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,

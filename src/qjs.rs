@@ -2417,6 +2417,47 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
     }
 
     #[test]
+    fn doc_set_page_action_records_page_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(2);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var ok = doc.setPageAction(1, "Close", "app.alert('bye');");
+var badTrigger = doc.setPageAction(0, "Save", "x");
+var badPage = doc.setPageAction(2, "Open", "x");
+var cleared = doc.setPageAction(1, "Close", "");
+event.value = [ok, badTrigger, badPage, cleared].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,false,false,true"));
+        assert_eq!(result.page_edits.len(), 2);
+        assert_eq!(
+            result.page_edits[0],
+            crate::PageEdit::PageAction {
+                page: 1,
+                trigger: "Close".to_string(),
+                script: "app.alert('bye');".to_string(),
+                remove: false,
+            }
+        );
+        assert_eq!(
+            result.page_edits[1],
+            crate::PageEdit::PageAction {
+                page: 1,
+                trigger: "Close".to_string(),
+                script: String::new(),
+                remove: true,
+            }
+        );
+    }
+
+    #[test]
     fn doc_page_transitions_round_trip() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
