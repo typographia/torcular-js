@@ -1730,6 +1730,34 @@ function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
     : (options.URL !== undefined ? options.URL : (options.cURL !== undefined ? options.cURL : options.uri));
   if (uri !== undefined && uri !== null && String(uri) !== "") { create.uri = String(uri); }
   __annotation_edits.push({ page: page, create: create });
+  if (!Array.isArray(__annotations)) { __annotations = []; }
+  var quads = [];
+  for (var quadIndex = 0; quadIndex < create.rects.length; quadIndex++) {
+    var quad = create.rects[quadIndex];
+    quads.push([quad[0], quad[3], quad[2], quad[3], quad[0], quad[1], quad[2], quad[1]]);
+  }
+  __annotations.push({
+    page: page,
+    id: null,
+    subtype: subtype,
+    rect: rect.slice(),
+    contents: create.contents === undefined ? "" : create.contents,
+    author: create.author === undefined ? "" : create.author,
+    subject: create.subject === undefined ? "" : create.subject,
+    name: create.name === undefined ? "" : create.name,
+    opacity: create.opacity === undefined ? 1 : create.opacity,
+    flags: create.flags === undefined ? 4 : create.flags,
+    has_appearance: false,
+    color: create.color === undefined ? null : create.color,
+    fill_color: create.fill_color === undefined ? null : create.fill_color,
+    uri: create.uri === undefined ? null : create.uri,
+    border_width: create.border_width === undefined ? null : create.border_width,
+    border_style: create.border_style === undefined ? null : create.border_style,
+    border_dash: [],
+    border_radii: null,
+    modification_date: "",
+    quad_points: quads
+  });
   return true;
 }
 function __markOcgState(name, state) {

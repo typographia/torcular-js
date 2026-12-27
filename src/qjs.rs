@@ -2361,7 +2361,10 @@ var created = doc.addAnnot({
 var linked = doc.addLink({ page: 1, rect: [0, 0, 10, 10], URL: "https://example.invalid" });
 var positional = doc.addLink(1, [20, 20, 30, 30], "https://example.invalid/2");
 var bad = doc.addAnnot({ page: 0, type: "Highlight", rect: [0, 0, 0] });
-event.value = [created, linked, positional, bad].join(",");
+var visible = doc.getAnnot(0, "n1");
+var pageLinks = doc.getLinks(1);
+event.value = [created, linked, positional, bad, visible.contents,
+  pageLinks.length].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -2371,7 +2374,10 @@ event.value = [created, linked, positional, bad].join(",");
             &[],
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false"));
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,true,false,Note,2")
+        );
         let creates: Vec<&crate::NewAnnotationEdit> = result
             .annotation_edits
             .iter()
