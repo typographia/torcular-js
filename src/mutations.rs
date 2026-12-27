@@ -183,6 +183,7 @@ pub struct NewAnnotationEdit {
     pub contents: Option<String>,
     pub author: Option<String>,
     pub name: Option<String>,
+    pub subject: Option<String>,
     pub uri: Option<String>,
 }
 
@@ -915,6 +916,7 @@ fn parse_new_annotation(value: &serde_json::Value) -> Option<NewAnnotationEdit> 
         contents: text("contents"),
         author: text("author"),
         name: text("name"),
+        subject: text("subject"),
         uri: text("uri"),
     })
 }

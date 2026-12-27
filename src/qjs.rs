@@ -2355,7 +2355,7 @@ event.value = [
 var created = doc.addAnnot({
   page: 0, type: "Highlight", rect: [10, 20, 30, 40],
   quadPoints: [10, 40, 30, 40, 10, 20, 30, 20],
-  author: "Ann", contents: "Note", name: "n1", opacity: 0.5,
+  author: "Ann", contents: "Note", name: "n1", subject: "Sub", opacity: 0.5,
   strokeColor: ["RGB", 1, 0, 0], borderWidth: 2, borderStyle: "dashed", flags: 4
 });
 var linked = doc.addLink({ page: 1, rect: [0, 0, 10, 10], URL: "https://example.invalid" });
@@ -2390,6 +2390,7 @@ event.value = [created, linked, positional, bad].join(",");
         assert_eq!(creates[0].contents.as_deref(), Some("Note"));
         assert_eq!(creates[0].author.as_deref(), Some("Ann"));
         assert_eq!(creates[0].name.as_deref(), Some("n1"));
+        assert_eq!(creates[0].subject.as_deref(), Some("Sub"));
         assert_eq!(creates[1].subtype, "Link");
         assert_eq!(creates[1].page, 1);
         assert_eq!(creates[1].uri.as_deref(), Some("https://example.invalid"));
