@@ -2417,6 +2417,45 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
     }
 
     #[test]
+    fn doc_set_page_tab_order_records_page_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var rows = doc.setPageTabOrder(0, "rows");
+var columns = doc.setPageTabOrder(1, "columns");
+var structure = doc.setPageTabOrder(2, "structure");
+var bad = doc.setPageTabOrder(0, "diagonal");
+event.value = [rows, columns, structure, bad].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false"));
+        assert_eq!(
+            result.page_edits,
+            vec![
+                crate::PageEdit::TabOrder {
+                    page: 0,
+                    order: "R".to_string()
+                },
+                crate::PageEdit::TabOrder {
+                    page: 1,
+                    order: "C".to_string()
+                },
+                crate::PageEdit::TabOrder {
+                    page: 2,
+                    order: "S".to_string()
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn doc_flatten_pages_records_range_edit() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(4);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
@@ -2449,10 +2488,10 @@ event.value = [all, range, bad].join(",");
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
         let script = r#"
-var array = doc.setPageLabels(["Cover", "i", "2"]);
-var numeric = doc.setPageLabels(1, 2, "A-", "D", 1);
-var badRange = doc.setPageLabels(2, 1, "", "D", 1);
-event.value = [array, numeric, badRange, doc.getPageLabel(0), doc.getPageLabel(1), doc.getPageLabel(2)].join(",");
+var array = doc.setPageLabels(0, ["r", "", 1]);
+var numeric = doc.setPageLabels(1, ["D", "A-", 1]);
+var badStyle = doc.setPageLabels(1, ["X", "", 1]);
+event.value = [array, numeric, badStyle, doc.getPageLabel(0), doc.getPageLabel(1), doc.getPageLabel(2)].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -2464,7 +2503,7 @@ event.value = [array, numeric, badRange, doc.getPageLabel(0), doc.getPageLabel(1
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,false,Cover,A-1,A-2")
+            Some("true,true,false,i,A-1,A-2")
         );
         let labels: Vec<&crate::PageEdit> = result
             .page_edits
@@ -2475,7 +2514,7 @@ event.value = [array, numeric, badRange, doc.getPageLabel(0), doc.getPageLabel(1
         let crate::PageEdit::Labels { labels } = labels[1] else {
             unreachable!()
         };
-        assert_eq!(labels.as_slice(), ["Cover", "A-1", "A-2"]);
+        assert_eq!(labels.as_slice(), ["i", "A-1", "A-2"]);
     }
 
     #[test]

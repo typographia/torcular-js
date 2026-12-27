@@ -11,6 +11,7 @@ var __effects = [];
 var __info_edits = Object.create(null);
 var __page_box_edits = [];
 var __page_edits = [];
+var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
 var __calculate_now = false;
@@ -3190,43 +3191,50 @@ var doc = {
   },
   setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
   setPageAction: function () { __recordEffect("setPageAction", null, null); return false; },
-  setPageLabels: function (nStart, nEnd, cPrefix, nStyle, nStartNum) {
-    var start = 0;
-    var labels = [];
-    for (var base = 0; base < __num_pages; base++) {
-      labels.push(__doc_meta.page_labels && __doc_meta.page_labels[base] !== undefined
-        ? String(__doc_meta.page_labels[base]) : String(base + 1));
+  setPageLabels: function (nPage, aLabel) {
+    var page = nPage === undefined || nPage === null ? 0 : Math.floor(Number(nPage));
+    if (!isFinite(page) || page < 0 || page >= __num_pages) { return false; }
+    var base = [];
+    for (var index = 0; index < __num_pages; index++) {
+      base.push(__doc_meta.page_labels && __doc_meta.page_labels[index] !== undefined
+        ? String(__doc_meta.page_labels[index]) : String(index + 1));
     }
-    if (Array.isArray(nStart)) {
-      for (var index = 0; index < nStart.length && index < labels.length; index++) {
-        labels[index] = String(nStart[index]);
+    var defs = [];
+    for (var keep = 0; keep < __page_label_defs.length; keep++) {
+      if (__page_label_defs[keep].page < page) { defs.push(__page_label_defs[keep]); }
+    }
+    if (aLabel !== undefined && aLabel !== null) {
+      if (!Array.isArray(aLabel) || aLabel.length < 2) { return false; }
+      var style = String(aLabel[0]);
+      var prefix = String(aLabel[1]);
+      var start = aLabel[2] === undefined ? 1 : Math.floor(Number(aLabel[2]));
+      if ((style !== "D" && style !== "R" && style !== "r" && style !== "A" && style !== "a") ||
+          !isFinite(start) || start < 1) { return false; }
+      defs.push({ page: page, style: style, prefix: prefix, start: start });
+    }
+    __page_label_defs = defs;
+    var labels = [];
+    for (var labelIndex = 0; labelIndex < __num_pages; labelIndex++) {
+      var def = null;
+      for (var defIndex = 0; defIndex < defs.length; defIndex++) {
+        if (defs[defIndex].page <= labelIndex) { def = defs[defIndex]; }
       }
-    } else if (nStart && typeof nStart === "object") {
-      var params = nStart;
-      start = Math.floor(Number(params.nStart !== undefined ? params.nStart : params.start));
-      var end = Math.floor(Number(params.nEnd !== undefined ? params.nEnd : params.end));
-      var prefix = params.cPrefix !== undefined ? String(params.cPrefix) : "";
-      var style = String(params.nStyle !== undefined ? params.nStyle : "D");
-      var number = Math.floor(Number(params.nStartNum !== undefined ? params.nStartNum : 1));
-      if (!isFinite(start) || !isFinite(end) || !isFinite(number) ||
-          start < 0 || end < start || end >= __num_pages) { return false; }
-      for (var page = start; page <= end; page++) {
-        labels[page] = __pageLabelValue(style, prefix, number + (page - start));
-      }
-    } else {
-      start = Math.floor(Number(nStart !== undefined ? nStart : 0));
-      var end = Math.floor(Number(nEnd !== undefined ? nEnd : __num_pages - 1));
-      var prefix = cPrefix !== undefined ? String(cPrefix) : "";
-      var style = String(nStyle !== undefined ? nStyle : "D");
-      var number = Math.floor(Number(nStartNum !== undefined ? nStartNum : 1));
-      if (!isFinite(start) || !isFinite(end) || !isFinite(number) ||
-          start < 0 || end < start || end >= __num_pages) { return false; }
-      for (var page = start; page <= end; page++) {
-        labels[page] = __pageLabelValue(style, prefix, number + (page - start));
-      }
+      labels.push(def === null ? base[labelIndex]
+        : __pageLabelValue(def.style, def.prefix, def.start + (labelIndex - def.page)));
     }
     __page_edits.push({ op: "labels", labels: labels });
     __doc_meta.page_labels = labels.slice();
+    return true;
+  },
+  setPageTabOrder: function (nPage, cOrder) {
+    var page = Math.floor(Number(nPage));
+    if (!isFinite(page) || page < 0 || page >= __num_pages) { return false; }
+    var order = String(cOrder === undefined || cOrder === null ? "" : cOrder).toLowerCase();
+    if (order === "row" || order === "rows") { order = "R"; }
+    else if (order === "column" || order === "columns") { order = "C"; }
+    else if (order === "structure") { order = "S"; }
+    else { return false; }
+    __page_edits.push({ op: "tab_order", page: page, order: order });
     return true;
   },
   setPageRotations: function (nStart, nEnd, nRotation) {
@@ -3257,7 +3265,6 @@ var doc = {
     }
     return true;
   },
-  setPageTabOrder: function () { __recordEffect("setPageTabOrder", null, null); return false; },
   setPageTransitions: function () { __recordEffect("setPageTransitions", null, null); return false; },
   spawnPageFromTemplate: function () {
     __recordEffect("spawnPageFromTemplate", null, null);

@@ -1007,6 +1007,7 @@ pub enum PageEdit {
     New { page: i32, width: f64, height: f64 },
     Rotate { start: u32, end: u32, rotation: i32 },
     Labels { labels: Vec<String> },
+    TabOrder { page: u32, order: String },
     Flatten { start: u32, end: u32 },
 }
 
@@ -2170,6 +2171,10 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                                 .iter()
                                 .map(|value| value.as_str().map(str::to_string))
                                 .collect::<Option<Vec<_>>>()?,
+                        }),
+                        "tab_order" => Some(PageEdit::TabOrder {
+                            page: entry.get("page").and_then(serde_json::Value::as_u64)? as u32,
+                            order: entry.get("order")?.as_str()?.to_string(),
                         }),
                         "flatten" => Some(PageEdit::Flatten {
                             start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
