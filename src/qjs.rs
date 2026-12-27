@@ -2360,10 +2360,14 @@ var created = doc.addAnnot({
 });
 var linked = doc.addLink({ page: 1, rect: [0, 0, 10, 10], URL: "https://example.invalid" });
 var positional = doc.addLink(1, [20, 20, 30, 30], "https://example.invalid/2");
+var line = doc.addAnnot({ page: 0, type: "Line", rect: [0, 0, 10, 10],
+  line: [1, 2, 3, 4], lineEndings: ["OpenArrow", "None"] });
+var ink = doc.addAnnot({ page: 0, type: "Ink", rect: [0, 0, 10, 10],
+  inkList: [[[1, 2], [3, 4]]] });
 var bad = doc.addAnnot({ page: 0, type: "Highlight", rect: [0, 0, 0] });
 var visible = doc.getAnnot(0, "n1");
 var pageLinks = doc.getLinks(1);
-event.value = [created, linked, positional, bad, visible.contents,
+event.value = [created, linked, positional, line, ink, bad, visible.contents,
   pageLinks.length].join(",");
 "#;
         let result = crate::run_action(
@@ -2376,14 +2380,14 @@ event.value = [created, linked, positional, bad, visible.contents,
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,true,false,Note,2")
+            Some("true,true,true,true,true,false,Note,2")
         );
         let creates: Vec<&crate::NewAnnotationEdit> = result
             .annotation_edits
             .iter()
             .filter_map(|edit| edit.create.as_ref())
             .collect();
-        assert_eq!(creates.len(), 3);
+        assert_eq!(creates.len(), 5);
         assert_eq!(creates[0].page, 0);
         assert_eq!(creates[0].subtype, "Highlight");
         assert_eq!(creates[0].rect, [10.0, 20.0, 30.0, 40.0]);
@@ -2403,6 +2407,14 @@ event.value = [created, linked, positional, bad, visible.contents,
         assert_eq!(creates[2].subtype, "Link");
         assert_eq!(creates[2].rect, [20.0, 20.0, 30.0, 30.0]);
         assert_eq!(creates[2].uri.as_deref(), Some("https://example.invalid/2"));
+        assert_eq!(creates[3].subtype, "Line");
+        assert_eq!(creates[3].line, Some([1.0, 2.0, 3.0, 4.0]));
+        assert_eq!(
+            creates[3].line_endings.as_ref().map(|ending| ending.clone()),
+            Some(["OpenArrow".to_string(), "None".to_string()])
+        );
+        assert_eq!(creates[4].subtype, "Ink");
+        assert_eq!(creates[4].strokes, vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
     }
 
     #[test]

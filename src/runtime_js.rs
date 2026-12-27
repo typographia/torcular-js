@@ -1697,6 +1697,29 @@ function __newAnnotationRects(value) {
   }
   return rects;
 }
+function __annotationLine(value) {
+  if (!Array.isArray(value) || value.length < 4) { return null; }
+  var line = [];
+  for (var index = 0; index < 4; index++) {
+    var number = Number(value[index]);
+    if (!isFinite(number)) { return null; }
+    line.push(number);
+  }
+  return line;
+}
+function __annotationPoints(value) {
+  var points = [];
+  if (!Array.isArray(value)) { return points; }
+  for (var index = 0; index < value.length; index++) {
+    var point = value[index];
+    if (!Array.isArray(point) || point.length < 2) { continue; }
+    var x = Number(point[0]);
+    var y = Number(point[1]);
+    if (!isFinite(x) || !isFinite(y)) { continue; }
+    points.push([x, y]);
+  }
+  return points;
+}
 function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
   if (!options || typeof options !== "object") { return false; }
   var pageValue = options.page !== undefined ? options.page : options.nPage;
@@ -1710,6 +1733,22 @@ function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
   if (options.rects !== undefined) { create.rects = __newAnnotationRects(options.rects); }
   if (options.quadPoints !== undefined && create.rects.length === 0) {
     create.rects = __newAnnotationRects(options.quadPoints);
+  }
+  var line = __annotationLine(options.line);
+  if (line !== null) { create.line = line; }
+  var vertices = __annotationPoints(options.vertices);
+  if (vertices.length > 0) { create.vertices = vertices; }
+  var strokeSource = options.strokes !== undefined ? options.strokes : options.inkList;
+  if (Array.isArray(strokeSource)) {
+    var strokes = [];
+    for (var strokeIndex = 0; strokeIndex < strokeSource.length; strokeIndex++) {
+      var stroke = __annotationPoints(strokeSource[strokeIndex]);
+      if (stroke.length > 0) { strokes.push(stroke); }
+    }
+    if (strokes.length > 0) { create.strokes = strokes; }
+  }
+  if (Array.isArray(options.lineEndings) && options.lineEndings.length >= 2) {
+    create.line_endings = [String(options.lineEndings[0]), String(options.lineEndings[1])];
   }
   var color = __newAnnotationColor(options.strokeColor !== undefined ? options.strokeColor : options.color);
   if (color !== null) { create.color = color; }

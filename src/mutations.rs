@@ -174,6 +174,14 @@ pub struct NewAnnotationEdit {
     pub rect: [f64; 4],
     /// Markup line rectangles (inclusive of the annotation rect).
     pub rects: Vec<[f64; 4]>,
+    /// `/L` endpoints for a Line annotation.
+    pub line: Option<[f64; 4]>,
+    /// `/Vertices` for Polygon/PolyLine.
+    pub vertices: Vec<[f64; 2]>,
+    /// `/InkList` strokes.
+    pub strokes: Vec<Vec<[f64; 2]>>,
+    /// `/LE` line endings.
+    pub line_endings: Option<[String; 2]>,
     pub color: Option<[f64; 3]>,
     pub fill_color: Option<[f64; 3]>,
     pub opacity: Option<f32>,
@@ -859,6 +867,37 @@ fn parse_faces(value: &serde_json::Value) -> Vec<FaceText> {
     faces
 }
 
+fn json_line(value: &serde_json::Value) -> Option<[f64; 4]> {
+    let array = value.as_array()?;
+    if array.len() < 4 {
+        return None;
+    }
+    Some([
+        json_f64(&array[0])?,
+        json_f64(&array[1])?,
+        json_f64(&array[2])?,
+        json_f64(&array[3])?,
+    ])
+}
+
+fn json_points(value: &serde_json::Value) -> Vec<[f64; 2]> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let point = item.as_array()?;
+                    if point.len() < 2 {
+                        return None;
+                    }
+                    Some([json_f64(&point[0])?, json_f64(&point[1])?])
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn parse_new_annotation(value: &serde_json::Value) -> Option<NewAnnotationEdit> {
     let object = value.as_object()?;
     let page = object.get("page").and_then(json_u64).map(|page| page as u32)?;
@@ -869,6 +908,27 @@ fn parse_new_annotation(value: &serde_json::Value) -> Option<NewAnnotationEdit> 
         .and_then(serde_json::Value::as_array)
         .map(|items| items.iter().filter_map(json_rect).collect())
         .unwrap_or_default();
+    let line = object.get("line").and_then(json_line);
+    let vertices = object
+        .get("vertices")
+        .map(json_points)
+        .unwrap_or_default();
+    let strokes = object
+        .get("strokes")
+        .or_else(|| object.get("ink_list"))
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().map(json_points).collect())
+        .unwrap_or_default();
+    let line_endings = object.get("line_endings").and_then(|value| {
+        let endings = value.as_array()?;
+        if endings.len() < 2 {
+            return None;
+        }
+        Some([
+            endings[0].as_str()?.to_string(),
+            endings[1].as_str()?.to_string(),
+        ])
+    });
     let color = object.get("color").and_then(json_color).and_then(|values| match values.len() {
         1 => Some([values[0], values[0], values[0]]),
         3 => Some([values[0], values[1], values[2]]),
@@ -909,6 +969,10 @@ fn parse_new_annotation(value: &serde_json::Value) -> Option<NewAnnotationEdit> 
         subtype,
         rect,
         rects,
+        line,
+        vertices,
+        strokes,
+        line_endings,
         color,
         fill_color,
         opacity,
