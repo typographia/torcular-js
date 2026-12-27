@@ -2982,14 +2982,13 @@ var doc = {
     if (params.bFixedPrint === true) {
       return false;
     }
-    if (params.nSourcePage !== undefined && params.nSourcePage !== null &&
-        Math.floor(Number(params.nSourcePage)) !== 0) {
-      return false;
-    }
     var host = __host_files[path];
     var hostMeta = typeof host === "string" ? __dataUriMeta(host) : null;
-    if (hostMeta !== null && String(hostMeta.format || "").toLowerCase().indexOf("pdf") !== -1) {
-      __recordEffect("addWatermarkFromFile", path, "unsupported");
+    var isPdf = hostMeta !== null &&
+      String(hostMeta.format || "").toLowerCase().indexOf("pdf") !== -1;
+    var sourcePage = params.nSourcePage === undefined || params.nSourcePage === null
+      ? 0 : Math.floor(Number(params.nSourcePage));
+    if (!isFinite(sourcePage) || sourcePage < 0 || (!isPdf && sourcePage !== 0)) {
       return false;
     }
     var rotation = Number(params.nRotation === undefined ? 0 : params.nRotation);
@@ -3026,8 +3025,9 @@ var doc = {
       start: start,
       end: end,
       on_top: params.bOnTop !== false,
-    on_screen: params.bOnScreen !== false,
-    on_print: params.bOnPrint !== false,
+      on_screen: params.bOnScreen !== false,
+      on_print: params.bOnPrint !== false,
+      source_page: sourcePage,
       rotation: rotation,
       opacity: opacity,
       scale: scale,

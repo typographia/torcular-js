@@ -1133,6 +1133,7 @@ pub struct ImageWatermarkEdit {
     pub on_top: bool,
     pub on_screen: bool,
     pub on_print: bool,
+    pub source_page: u32,
     pub rotation: f64,
     pub opacity: f32,
     pub scale: f64,
@@ -2118,6 +2119,7 @@ fn host_file_data_uri(file: &HostFile) -> String {
     let mime = match format.as_str() {
         "png" | "image/png" => "image/png",
         "jpg" | "jpeg" | "pjpeg" | "image/jpg" | "image/jpeg" | "image/pjpeg" => "image/jpeg",
+        "pdf" | "application/pdf" => "application/pdf",
         _ => "",
     };
     let mut out = String::with_capacity(24 + file.bytes.len().div_ceil(3) * 4);
@@ -2625,6 +2627,10 @@ fn parse_image_watermark(value: &serde_json::Value) -> Option<ImageWatermarkEdit
         on_top: entry.get("on_top")?.as_bool()?,
         on_screen: entry.get("on_screen")?.as_bool()?,
         on_print: entry.get("on_print")?.as_bool()?,
+        source_page: entry
+            .get("source_page")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0) as u32,
         rotation,
         opacity: opacity as f32,
         scale,

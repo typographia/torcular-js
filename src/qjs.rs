@@ -1614,6 +1614,9 @@ event.value = [saved, imported, exported, contents === null].join(",");
             .with_host_file(
                 HostFile::new("/icons/logo.png", b"\x89PNG\r\n\x1a\n".to_vec())
                     .with_format("png"),
+            )
+            .with_host_file(
+                HostFile::new("/docs/mark.pdf", b"%PDF-1.7\n".to_vec()).with_format("pdf"),
             );
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
         let script = r#"
@@ -1625,8 +1628,11 @@ var second = doc.addWatermarkFromFile({
 var hidden = doc.addWatermarkFromFile({
   cDIPath: "/icons/logo.png", bOnScreen: false, bOnPrint: false
 });
+var pdf = doc.addWatermarkFromFile({ cDIPath: "/docs/mark.pdf", nSourcePage: 1 });
+var badImagePage = doc.addWatermarkFromFile({ cDIPath: "/icons/logo.png", nSourcePage: 1 });
+var badPdfPage = doc.addWatermarkFromFile({ cDIPath: "/docs/mark.pdf", nSourcePage: -1 });
 var missing = doc.addWatermarkFromFile("/tmp/missing.pdf");
-event.value = [first, second, hidden, missing].join(",");
+event.value = [first, second, hidden, pdf, badImagePage, badPdfPage, missing].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1638,9 +1644,9 @@ event.value = [first, second, hidden, missing].join(",");
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,true,false")
+            Some("true,true,true,true,false,false,false")
         );
-        assert_eq!(result.image_watermarks.len(), 3);
+        assert_eq!(result.image_watermarks.len(), 4);
         assert_eq!(result.image_watermarks[0].path, "/icons/logo.png");
         assert!(result.image_watermarks[0].on_top);
         assert_eq!(result.image_watermarks[1].start, Some(1));
@@ -1652,6 +1658,9 @@ event.value = [first, second, hidden, missing].join(",");
         assert!(result.image_watermarks[0].on_screen && result.image_watermarks[0].on_print);
         assert!(!result.image_watermarks[2].on_screen);
         assert!(!result.image_watermarks[2].on_print);
+        assert_eq!(result.image_watermarks[3].path, "/docs/mark.pdf");
+        assert_eq!(result.image_watermarks[3].source_page, 1);
+        assert_eq!(result.image_watermarks[0].source_page, 0);
         assert!(result.effects.iter().any(|effect| {
             effect.kind == "addWatermarkFromFile"
                 && effect.target.as_deref() == Some("/tmp/missing.pdf")
