@@ -1622,8 +1622,11 @@ var second = doc.addWatermarkFromFile({
   cDIPath: "/icons/logo.png", nStart: 1, nEnd: 1, bOnTop: false,
   nOpacity: 0.5, nRotation: 90, nScale: -1, nHorizValue: 5, bPercentage: true
 });
+var hidden = doc.addWatermarkFromFile({
+  cDIPath: "/icons/logo.png", bOnScreen: false, bOnPrint: false
+});
 var missing = doc.addWatermarkFromFile("/tmp/missing.pdf");
-event.value = [first, second, missing].join(",");
+event.value = [first, second, hidden, missing].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1633,8 +1636,11 @@ event.value = [first, second, missing].join(",");
             &fields,
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("true,true,false"));
-        assert_eq!(result.image_watermarks.len(), 2);
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,true,false")
+        );
+        assert_eq!(result.image_watermarks.len(), 3);
         assert_eq!(result.image_watermarks[0].path, "/icons/logo.png");
         assert!(result.image_watermarks[0].on_top);
         assert_eq!(result.image_watermarks[1].start, Some(1));
@@ -1643,6 +1649,9 @@ event.value = [first, second, missing].join(",");
         assert_eq!(result.image_watermarks[1].scale, -1.0);
         assert_eq!(result.image_watermarks[1].horiz_offset, 5.0);
         assert!(result.image_watermarks[1].percentage);
+        assert!(result.image_watermarks[0].on_screen && result.image_watermarks[0].on_print);
+        assert!(!result.image_watermarks[2].on_screen);
+        assert!(!result.image_watermarks[2].on_print);
         assert!(result.effects.iter().any(|effect| {
             effect.kind == "addWatermarkFromFile"
                 && effect.target.as_deref() == Some("/tmp/missing.pdf")
@@ -1665,9 +1674,10 @@ var second = doc.addWatermarkFromText({
   aColor: [0, 1, 1, 0], nHorizValue: 10, nVertValue: -20, bPercentage: true
 });
 var third = doc.addWatermarkFromText("Plain");
+var hidden = doc.addWatermarkFromText({ cText: "ScreenOnly", bOnPrint: false });
 var badFixed = doc.addWatermarkFromText({ cText: "X", bFixedPrint: true });
 var badRange = doc.addWatermarkFromText({ cText: "X", nStart: 3 });
-event.value = [first, second, third, badFixed, badRange].join(",");
+event.value = [first, second, third, hidden, badFixed, badRange].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1677,8 +1687,11 @@ event.value = [first, second, third, badFixed, badRange].join(",");
             &fields,
         )
         .unwrap();
-        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false,false"));
-        assert_eq!(result.watermarks.len(), 3);
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,true,true,false,false")
+        );
+        assert_eq!(result.watermarks.len(), 4);
         let first = &result.watermarks[0];
         assert_eq!(first.text, "Draft");
         assert_eq!(first.font_size, 48.0);
@@ -1698,6 +1711,11 @@ event.value = [first, second, third, badFixed, badRange].join(",");
         assert!(second.percentage);
         let third = &result.watermarks[2];
         assert_eq!(third.text, "Plain");
+        let hidden = &result.watermarks[3];
+        assert_eq!(hidden.text, "ScreenOnly");
+        assert!(hidden.on_screen);
+        assert!(!hidden.on_print);
+        assert!(first.on_screen && first.on_print);
         assert_eq!(third.font_size, 24.0);
         assert_eq!(third.color, [0.0, 0.0, 0.0]);
         assert!(!result

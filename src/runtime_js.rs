@@ -2979,7 +2979,7 @@ var doc = {
         params && typeof params === "object" ? (params.cDIPath || params.cPath || null) : null, null);
       return false;
     }
-    if (params.bFixedPrint === true || params.bOnScreen === false || params.bOnPrint === false) {
+    if (params.bFixedPrint === true) {
       return false;
     }
     if (params.nSourcePage !== undefined && params.nSourcePage !== null &&
@@ -3026,6 +3026,8 @@ var doc = {
       start: start,
       end: end,
       on_top: params.bOnTop !== false,
+    on_screen: params.bOnScreen !== false,
+    on_print: params.bOnPrint !== false,
       rotation: rotation,
       opacity: opacity,
       scale: scale,
@@ -3044,7 +3046,7 @@ var doc = {
     if (params === null) { return false; }
     var text = params.cText === undefined || params.cText === null ? "" : String(params.cText);
     if (text.length === 0) { return false; }
-    if (params.bFixedPrint === true || params.bOnScreen === false || params.bOnPrint === false) {
+    if (params.bFixedPrint === true) {
       return false;
     }
     var fontSize = Number(params.nFontSize === undefined ? 24 : params.nFontSize);
@@ -3113,6 +3115,8 @@ var doc = {
       start: start,
       end: end,
       on_top: params.bOnTop !== false,
+    on_screen: params.bOnScreen !== false,
+    on_print: params.bOnPrint !== false,
       rotation: rotation,
       opacity: opacity,
       scale: scale,
