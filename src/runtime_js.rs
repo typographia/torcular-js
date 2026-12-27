@@ -3042,7 +3042,40 @@ var doc = {
     __recordEffect("removeIcon", cName === undefined ? null : String(cName), null);
     return false;
   },
-  removeLinks: function () { __recordEffect("removeLinks", null, null); return false; },
+  removeLinks: function (nPage) {
+    if (__annotations === null || __annotations === undefined) {
+      throw new Error("doc.removeLinks is not supported in this context: annotation data is unavailable");
+    }
+    var links = doc.getAnnots(nPage);
+    var removed = 0;
+    for (var index = links.length - 1; index >= 0; index--) {
+      var annotation = links[index];
+      if (String(annotation.subtype).toLowerCase() !== "link") { continue; }
+      if (annotation.id) {
+        __annotation_edits.push({
+          page: annotation.page,
+          id: annotation.id.slice(),
+          remove: true
+        });
+      }
+      for (var sourceIndex = __annotations.length - 1; sourceIndex >= 0; sourceIndex--) {
+        var source = __annotations[sourceIndex];
+        var same = false;
+        if (annotation.id && source.id) {
+          same = source.id[0] === annotation.id[0] && source.id[1] === annotation.id[1];
+        } else if (source.page === annotation.page &&
+                   String(source.subtype).toLowerCase() === "link" &&
+                   source.uri === annotation.uri &&
+                   source.rect && annotation.rect) {
+          same = source.rect[0] === annotation.rect[0] && source.rect[1] === annotation.rect[1] &&
+                 source.rect[2] === annotation.rect[2] && source.rect[3] === annotation.rect[3];
+        }
+        if (same) { __annotations.splice(sourceIndex, 1); }
+      }
+      removed++;
+    }
+    return removed;
+  },
   removeRequirement: function () { __recordEffect("removeRequirement", null, null); return false; },
   removeScript: function () { __recordEffect("removeScript", null, null); return false; },
   removeTemplate: function () { __recordEffect("removeTemplate", null, null); return false; },

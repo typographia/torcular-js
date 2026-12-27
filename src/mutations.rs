@@ -216,6 +216,8 @@ pub struct AnnotationEdit {
     pub border_width: Option<f32>,
     /// New `/BS /S` border style.
     pub border_style: Option<String>,
+    /// Delete the annotation.
+    pub remove: bool,
     /// Create a new annotation instead of editing an existing one.
     pub create: Option<NewAnnotationEdit>,
 }
@@ -990,6 +992,10 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         .get("border_style")
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
+    let remove = object
+        .get("remove")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     if rect.is_none()
         && contents.is_none()
         && color.is_none()
@@ -1001,6 +1007,7 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         && opacity.is_none()
         && border_width.is_none()
         && border_style.is_none()
+        && !remove
     {
         return None;
     }
@@ -1018,6 +1025,7 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         opacity,
         border_width,
         border_style,
+        remove,
         create: None,
     })
 }

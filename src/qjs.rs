@@ -1733,7 +1733,7 @@ var values = [
   typeof doc.getPageTransition, doc.getPageTransition(0),
   typeof doc.removeDataObject, doc.removeDataObject("d"),
   typeof doc.removeIcon, doc.removeIcon("i"),
-  typeof doc.removeLinks, doc.removeLinks(),
+  typeof doc.removeLinks, (function () { try { return doc.removeLinks(); } catch (error) { return "error"; } })(),
   typeof doc.removeRequirement, doc.removeRequirement(),
   typeof doc.removeScript, doc.removeScript(),
   typeof doc.removeTemplate, doc.removeTemplate("t"),
@@ -2403,6 +2403,45 @@ event.value = [created, linked, positional, bad, visible.contents,
         assert_eq!(creates[2].subtype, "Link");
         assert_eq!(creates[2].rect, [20.0, 20.0, 30.0, 30.0]);
         assert_eq!(creates[2].uri.as_deref(), Some("https://example.invalid/2"));
+    }
+
+    #[test]
+    fn doc_remove_links_records_delete_edits_and_hides_annotations() {
+        use crate::AnnotInfo;
+        let event = FieldEvent::new("out", JsValue::Null).with_annotations(vec![
+            AnnotInfo {
+                page: 0,
+                id: Some((7, 0)),
+                subtype: "Link".to_string(),
+                rect: Some([10.0, 20.0, 30.0, 40.0]),
+                uri: Some("https://example.invalid/a".to_string()),
+                ..AnnotInfo::default()
+            },
+            AnnotInfo {
+                page: 0,
+                id: Some((8, 0)),
+                subtype: "Highlight".to_string(),
+                rect: Some([10.0, 20.0, 30.0, 40.0]),
+                ..AnnotInfo::default()
+            },
+        ]);
+        let script = r#"
+var removed = doc.removeLinks(0);
+event.value = [removed, doc.getAnnots(0).length, doc.getLinks(0).length].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("1,1,0"));
+        let edit = result.annotation_edits.first().expect("delete edit");
+        assert!(edit.remove);
+        assert_eq!(edit.id, Some((7, 0)));
+        assert_eq!(edit.page, 0);
     }
 
     #[test]
