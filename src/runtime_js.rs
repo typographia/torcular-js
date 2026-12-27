@@ -1799,6 +1799,39 @@ function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
   });
   return true;
 }
+function __pageLabelRoman(value) {
+  var number = Math.floor(Number(value));
+  if (!isFinite(number) || number <= 0) { return String(value); }
+  var table = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+    [100, "C"], [90, "XC"], [50, "L"], [40, "XL"],
+    [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  var out = "";
+  for (var index = 0; index < table.length; index++) {
+    while (number >= table[index][0]) { out += table[index][1]; number -= table[index][0]; }
+  }
+  return out;
+}
+function __pageLabelLetters(value) {
+  var number = Math.floor(Number(value));
+  if (!isFinite(number) || number <= 0) { return String(value); }
+  var out = "";
+  while (number > 0) {
+    number -= 1;
+    out = String.fromCharCode(65 + (number % 26)) + out;
+    number = Math.floor(number / 26);
+  }
+  return out;
+}
+function __pageLabelValue(style, prefix, number) {
+  switch (style) {
+    case "D": return prefix + String(number);
+    case "R": return prefix + __pageLabelRoman(number);
+    case "r": return prefix + __pageLabelRoman(number).toLowerCase();
+    case "A": return prefix + __pageLabelLetters(number);
+    case "a": return prefix + __pageLabelLetters(number).toLowerCase();
+    default: return prefix + String(number);
+  }
+}
 function __markOcgState(name, state) {
   for (var index = 0; index < __ocg_mutations.length; index++) {
     if (__ocg_mutations[index].name === name) {
@@ -3153,7 +3186,45 @@ var doc = {
   },
   setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
   setPageAction: function () { __recordEffect("setPageAction", null, null); return false; },
-  setPageLabels: function () { __recordEffect("setPageLabels", null, null); return false; },
+  setPageLabels: function (nStart, nEnd, cPrefix, nStyle, nStartNum) {
+    var start = 0;
+    var labels = [];
+    for (var base = 0; base < __num_pages; base++) {
+      labels.push(__doc_meta.page_labels && __doc_meta.page_labels[base] !== undefined
+        ? String(__doc_meta.page_labels[base]) : String(base + 1));
+    }
+    if (Array.isArray(nStart)) {
+      for (var index = 0; index < nStart.length && index < labels.length; index++) {
+        labels[index] = String(nStart[index]);
+      }
+    } else if (nStart && typeof nStart === "object") {
+      var params = nStart;
+      start = Math.floor(Number(params.nStart !== undefined ? params.nStart : params.start));
+      var end = Math.floor(Number(params.nEnd !== undefined ? params.nEnd : params.end));
+      var prefix = params.cPrefix !== undefined ? String(params.cPrefix) : "";
+      var style = String(params.nStyle !== undefined ? params.nStyle : "D");
+      var number = Math.floor(Number(params.nStartNum !== undefined ? params.nStartNum : 1));
+      if (!isFinite(start) || !isFinite(end) || !isFinite(number) ||
+          start < 0 || end < start || end >= __num_pages) { return false; }
+      for (var page = start; page <= end; page++) {
+        labels[page] = __pageLabelValue(style, prefix, number + (page - start));
+      }
+    } else {
+      start = Math.floor(Number(nStart !== undefined ? nStart : 0));
+      var end = Math.floor(Number(nEnd !== undefined ? nEnd : __num_pages - 1));
+      var prefix = cPrefix !== undefined ? String(cPrefix) : "";
+      var style = String(nStyle !== undefined ? nStyle : "D");
+      var number = Math.floor(Number(nStartNum !== undefined ? nStartNum : 1));
+      if (!isFinite(start) || !isFinite(end) || !isFinite(number) ||
+          start < 0 || end < start || end >= __num_pages) { return false; }
+      for (var page = start; page <= end; page++) {
+        labels[page] = __pageLabelValue(style, prefix, number + (page - start));
+      }
+    }
+    __page_edits.push({ op: "labels", labels: labels });
+    __doc_meta.page_labels = labels.slice();
+    return true;
+  },
   setPageRotations: function (nStart, nEnd, nRotation) {
     if (nStart && typeof nStart === "object") {
       var params = nStart;

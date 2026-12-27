@@ -2418,6 +2418,40 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
     }
 
     #[test]
+    fn doc_set_page_labels_records_label_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var array = doc.setPageLabels(["Cover", "i", "2"]);
+var numeric = doc.setPageLabels(1, 2, "A-", "D", 1);
+var badRange = doc.setPageLabels(2, 1, "", "D", 1);
+event.value = [array, numeric, badRange, doc.getPageLabel(0), doc.getPageLabel(1), doc.getPageLabel(2)].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true,true,false,Cover,A-1,A-2")
+        );
+        let labels: Vec<&crate::PageEdit> = result
+            .page_edits
+            .iter()
+            .filter(|edit| matches!(edit, crate::PageEdit::Labels { .. }))
+            .collect();
+        assert_eq!(labels.len(), 2);
+        let crate::PageEdit::Labels { labels } = labels[1] else {
+            unreachable!()
+        };
+        assert_eq!(labels.as_slice(), ["Cover", "A-1", "A-2"]);
+    }
+
+    #[test]
     fn doc_remove_links_records_delete_edits_and_hides_annotations() {
         use crate::AnnotInfo;
         let event = FieldEvent::new("out", JsValue::Null).with_annotations(vec![

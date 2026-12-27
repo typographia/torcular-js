@@ -1006,6 +1006,7 @@ pub enum PageEdit {
     Move { page: u32, new_index: u32 },
     New { page: i32, width: f64, height: f64 },
     Rotate { start: u32, end: u32, rotation: i32 },
+    Labels { labels: Vec<String> },
 }
 
 /// Result of running one field action.
@@ -2160,6 +2161,14 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                                 .get("rotation")
                                 .and_then(serde_json::Value::as_i64)?
                                 as i32,
+                        }),
+                        "labels" => Some(PageEdit::Labels {
+                            labels: entry
+                                .get("labels")?
+                                .as_array()?
+                                .iter()
+                                .map(|value| value.as_str().map(str::to_string))
+                                .collect::<Option<Vec<_>>>()?,
                         }),
                         _ => None,
                     }
