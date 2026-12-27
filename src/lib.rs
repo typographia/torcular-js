@@ -1121,6 +1121,24 @@ pub struct TextWatermarkEdit {
     pub text_align: String,
 }
 
+/// An image watermark requested through `doc.addWatermarkFromFile`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImageWatermarkEdit {
+    /// Host-registered file path; resolved to PNG/JPEG bytes at save time.
+    pub path: String,
+    pub start: Option<u32>,
+    pub end: Option<u32>,
+    pub on_top: bool,
+    pub rotation: f64,
+    pub opacity: f32,
+    pub scale: f64,
+    pub horiz_align: String,
+    pub vert_align: String,
+    pub horiz_offset: f64,
+    pub vert_offset: f64,
+    pub percentage: bool,
+}
+
 /// Result of running one field action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
@@ -1158,6 +1176,8 @@ pub struct ActionResult {
     pub ocg_order: Option<Vec<OcgOrderNode>>,
     /// Text watermarks requested through `doc.addWatermarkFromText`.
     pub watermarks: Vec<TextWatermarkEdit>,
+    /// Image watermarks requested through `doc.addWatermarkFromFile`.
+    pub image_watermarks: Vec<ImageWatermarkEdit>,
 }
 
 impl ActionResult {
@@ -2486,6 +2506,11 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         .and_then(serde_json::Value::as_array)
         .map(|items| items.iter().filter_map(parse_text_watermark).collect())
         .unwrap_or_default();
+    let image_watermarks = object
+        .get("image_watermarks")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().filter_map(parse_image_watermark).collect())
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -2504,6 +2529,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             document_scripts,
             ocg_order,
             watermarks,
+            image_watermarks,
         });
     }
     if kind.produces_value() {
@@ -2524,6 +2550,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             document_scripts,
             ocg_order,
             watermarks,
+            image_watermarks,
         });
     }
     if kind.is_document_or_page() {
@@ -2544,6 +2571,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             document_scripts,
             ocg_order,
             watermarks,
+            image_watermarks,
         });
     }
     Ok(ActionResult {
@@ -2563,6 +2591,42 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         document_scripts,
         ocg_order,
         watermarks,
+        image_watermarks,
+    })
+}
+
+fn parse_image_watermark(value: &serde_json::Value) -> Option<ImageWatermarkEdit> {
+    let entry = value.as_object()?;
+    let rotation = entry.get("rotation")?.as_f64()?;
+    let opacity = entry.get("opacity")?.as_f64()?;
+    let scale = entry.get("scale")?.as_f64()?;
+    let horiz_offset = entry.get("horiz_offset")?.as_f64()?;
+    let vert_offset = entry.get("vert_offset")?.as_f64()?;
+    if ![rotation, opacity, scale, horiz_offset, vert_offset]
+        .iter()
+        .all(|value| value.is_finite())
+    {
+        return None;
+    }
+    Some(ImageWatermarkEdit {
+        path: entry.get("path")?.as_str()?.to_string(),
+        start: entry
+            .get("start")
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| value as u32),
+        end: entry
+            .get("end")
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| value as u32),
+        on_top: entry.get("on_top")?.as_bool()?,
+        rotation,
+        opacity: opacity as f32,
+        scale,
+        horiz_align: entry.get("horiz_align")?.as_str()?.to_string(),
+        vert_align: entry.get("vert_align")?.as_str()?.to_string(),
+        horiz_offset,
+        vert_offset,
+        percentage: entry.get("percentage")?.as_bool()?,
     })
 }
 
@@ -2639,6 +2703,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             document_scripts: Vec::new(),
             ocg_order: None,
             watermarks: Vec::new(),
+            image_watermarks: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -2662,6 +2727,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             document_scripts: Vec::new(),
             ocg_order: None,
             watermarks: Vec::new(),
+            image_watermarks: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -2681,6 +2747,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             document_scripts: Vec::new(),
             ocg_order: None,
             watermarks: Vec::new(),
+            image_watermarks: Vec::new(),
         })
     }
 }

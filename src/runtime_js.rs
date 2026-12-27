@@ -14,6 +14,7 @@ var __page_edits = [];
 var __document_actions = [];
 var __document_scripts = [];
 var __watermarks = [];
+var __image_watermarks = [];
 var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
@@ -2967,8 +2968,74 @@ var doc = {
     return false;
   },
   addWatermarkFromFile: function (oParams) {
-    __recordEffect("addWatermarkFromFile",
-      oParams && typeof oParams === "object" ? (oParams.cDIPath || oParams.cPath || null) : null, null);
+    var params = typeof oParams === "string"
+      ? { cDIPath: oParams }
+      : (oParams && typeof oParams === "object" ? oParams : null);
+    var path = params === null ? null
+      : (params.cDIPath !== undefined ? params.cDIPath : params.cPath);
+    if (params === null || typeof path !== "string" || path.length === 0 ||
+        typeof __host_files === "undefined" || __host_files[path] === undefined) {
+      __recordEffect("addWatermarkFromFile",
+        params && typeof params === "object" ? (params.cDIPath || params.cPath || null) : null, null);
+      return false;
+    }
+    if (params.bFixedPrint === true || params.bOnScreen === false || params.bOnPrint === false) {
+      return false;
+    }
+    if (params.nSourcePage !== undefined && params.nSourcePage !== null &&
+        Math.floor(Number(params.nSourcePage)) !== 0) {
+      return false;
+    }
+    var host = __host_files[path];
+    var hostMeta = typeof host === "string" ? __dataUriMeta(host) : null;
+    if (hostMeta !== null && String(hostMeta.format || "").toLowerCase().indexOf("pdf") !== -1) {
+      __recordEffect("addWatermarkFromFile", path, "unsupported");
+      return false;
+    }
+    var rotation = Number(params.nRotation === undefined ? 0 : params.nRotation);
+    var opacity = Number(params.nOpacity === undefined ? 1 : params.nOpacity);
+    var scale = Number(params.nScale === undefined ? 1 : params.nScale);
+    var horizOffset = Number(params.nHorizValue === undefined ? 0 : params.nHorizValue);
+    var vertOffset = Number(params.nVertValue === undefined ? 0 : params.nVertValue);
+    if (!isFinite(rotation) || !isFinite(opacity) || !isFinite(scale) || scale === 0 ||
+        !isFinite(horizOffset) || !isFinite(vertOffset)) {
+      return false;
+    }
+    opacity = Math.max(0, Math.min(1, opacity));
+    var start = params.nStart === undefined || params.nStart === null
+      ? null : Math.floor(Number(params.nStart));
+    var end = params.nEnd === undefined || params.nEnd === null
+      ? null : Math.floor(Number(params.nEnd));
+    if ((start !== null && (!isFinite(start) || start < 0)) ||
+        (end !== null && (!isFinite(end) || end < 0))) {
+      return false;
+    }
+    if (start === null && end !== null) { start = 0; }
+    if (end === null && start !== null) { end = start; }
+    if (start !== null) {
+      if (start > end) { return false; }
+      if (typeof __num_pages === "number" && __num_pages > 0 &&
+          (start >= __num_pages || end >= __num_pages)) {
+        return false;
+      }
+    }
+    var horizAlign = Number(params.nHorizAlign === undefined ? 1 : params.nHorizAlign);
+    var vertAlign = Number(params.nVertAlign === undefined ? 1 : params.nVertAlign);
+    __image_watermarks.push({
+      path: path,
+      start: start,
+      end: end,
+      on_top: params.bOnTop !== false,
+      rotation: rotation,
+      opacity: opacity,
+      scale: scale,
+      horiz_align: horizAlign === 0 ? "left" : horizAlign === 2 ? "right" : "center",
+      vert_align: vertAlign === 3 ? "top" : vertAlign === 4 ? "bottom" : "center",
+      horiz_offset: horizOffset,
+      vert_offset: vertOffset,
+      percentage: params.bPercentage === true
+    });
+    return true;
   },
   addWatermarkFromText: function (oParams) {
     var params = typeof oParams === "string"
@@ -4576,7 +4643,8 @@ function __torcular_envelope() {
     document_actions: __document_actions,
     document_scripts: __document_scripts,
     ocg_order: __ocg_order_edit,
-    watermarks: __watermarks
+    watermarks: __watermarks,
+    image_watermarks: __image_watermarks
   });
 }
 "##;

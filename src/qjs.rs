@@ -1607,6 +1607,50 @@ event.value = [saved, imported, exported, contents === null].join(",");
     }
 
     #[test]
+    fn doc_add_watermark_from_file_resolves_host_files() {
+        use crate::HostFile;
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()))
+            .with_page_count(2)
+            .with_host_file(
+                HostFile::new("/icons/logo.png", b"\x89PNG\r\n\x1a\n".to_vec())
+                    .with_format("png"),
+            );
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var first = doc.addWatermarkFromFile("/icons/logo.png");
+var second = doc.addWatermarkFromFile({
+  cDIPath: "/icons/logo.png", nStart: 1, nEnd: 1, bOnTop: false,
+  nOpacity: 0.5, nRotation: 90, nScale: -1, nHorizValue: 5, bPercentage: true
+});
+var missing = doc.addWatermarkFromFile("/tmp/missing.pdf");
+event.value = [first, second, missing].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,false"));
+        assert_eq!(result.image_watermarks.len(), 2);
+        assert_eq!(result.image_watermarks[0].path, "/icons/logo.png");
+        assert!(result.image_watermarks[0].on_top);
+        assert_eq!(result.image_watermarks[1].start, Some(1));
+        assert_eq!(result.image_watermarks[1].rotation, 90.0);
+        assert_eq!(result.image_watermarks[1].opacity, 0.5);
+        assert_eq!(result.image_watermarks[1].scale, -1.0);
+        assert_eq!(result.image_watermarks[1].horiz_offset, 5.0);
+        assert!(result.image_watermarks[1].percentage);
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "addWatermarkFromFile"
+                && effect.target.as_deref() == Some("/tmp/missing.pdf")
+                && effect.detail.is_none()
+        }));
+    }
+
+    #[test]
     fn doc_add_watermark_from_text_records_edit_and_validates() {
         let event =
             FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
