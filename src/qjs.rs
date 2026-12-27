@@ -1584,7 +1584,6 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("importTextData", Some("/tmp/in.txt")),
                 ("exportAsText", Some("/tmp/out.txt")),
                 ("addWatermarkFromFile", Some("/tmp/watermark.pdf")),
-                ("addWatermarkFromText", Some("Draft")),
                 ("importIcon", Some("/tmp/icon.png")),
                 ("extractPages", Some("/tmp/extract.pdf")),
                 ("insertPages", Some("/tmp/insert.pdf")),
@@ -1605,6 +1604,62 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("openDataObject", Some("data")),
             ]
         );
+    }
+
+    #[test]
+    fn doc_add_watermark_from_text_records_edit_and_validates() {
+        let event =
+            FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var first = doc.addWatermarkFromText({
+  cText: "Draft", nFontSize: 48, nOpacity: 0.25, nRotation: 45,
+  nHorizAlign: app.constants.align.center, nVertAlign: app.constants.align.center
+});
+var second = doc.addWatermarkFromText({
+  cText: "Top", nStart: 1, nEnd: 2, bOnTop: false,
+  aColor: [0, 1, 1, 0], nHorizValue: 10, nVertValue: -20, bPercentage: true
+});
+var third = doc.addWatermarkFromText("Plain");
+var badFixed = doc.addWatermarkFromText({ cText: "X", bFixedPrint: true });
+var badRange = doc.addWatermarkFromText({ cText: "X", nStart: 3 });
+event.value = [first, second, third, badFixed, badRange].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false,false"));
+        assert_eq!(result.watermarks.len(), 3);
+        let first = &result.watermarks[0];
+        assert_eq!(first.text, "Draft");
+        assert_eq!(first.font_size, 48.0);
+        assert_eq!(first.opacity, 0.25);
+        assert_eq!(first.rotation, 45.0);
+        assert!(first.on_top);
+        assert_eq!(first.start, None);
+        assert_eq!(first.end, None);
+        let second = &result.watermarks[1];
+        assert_eq!(second.text, "Top");
+        assert!(!second.on_top);
+        assert_eq!(second.start, Some(1));
+        assert_eq!(second.end, Some(2));
+        assert_eq!(second.color, [1.0, 0.0, 0.0]);
+        assert_eq!(second.horiz_offset, 10.0);
+        assert_eq!(second.vert_offset, -20.0);
+        assert!(second.percentage);
+        let third = &result.watermarks[2];
+        assert_eq!(third.text, "Plain");
+        assert_eq!(third.font_size, 24.0);
+        assert_eq!(third.color, [0.0, 0.0, 0.0]);
+        assert!(!result
+            .effects
+            .iter()
+            .any(|effect| effect.kind == "addWatermarkFromText"));
     }
 
     #[test]

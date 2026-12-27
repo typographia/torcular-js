@@ -13,6 +13,7 @@ var __page_box_edits = [];
 var __page_edits = [];
 var __document_actions = [];
 var __document_scripts = [];
+var __watermarks = [];
 var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
@@ -2970,8 +2971,92 @@ var doc = {
       oParams && typeof oParams === "object" ? (oParams.cDIPath || oParams.cPath || null) : null, null);
   },
   addWatermarkFromText: function (oParams) {
-    __recordEffect("addWatermarkFromText",
-      oParams && typeof oParams === "object" ? (oParams.cText || null) : (oParams === undefined ? null : oParams), null);
+    var params = typeof oParams === "string"
+      ? { cText: oParams }
+      : (oParams && typeof oParams === "object" ? oParams : null);
+    if (params === null) { return false; }
+    var text = params.cText === undefined || params.cText === null ? "" : String(params.cText);
+    if (text.length === 0) { return false; }
+    if (params.bFixedPrint === true || params.bOnScreen === false || params.bOnPrint === false) {
+      return false;
+    }
+    var fontSize = Number(params.nFontSize === undefined ? 24 : params.nFontSize);
+    var rotation = Number(params.nRotation === undefined ? 0 : params.nRotation);
+    var opacity = Number(params.nOpacity === undefined ? 1 : params.nOpacity);
+    var scale = Number(params.nScale === undefined ? 1 : params.nScale);
+    var horizOffset = Number(params.nHorizValue === undefined ? 0 : params.nHorizValue);
+    var vertOffset = Number(params.nVertValue === undefined ? 0 : params.nVertValue);
+    if (!isFinite(fontSize) || fontSize <= 0 || !isFinite(rotation) ||
+        !isFinite(opacity) || !isFinite(scale) || scale === 0 ||
+        !isFinite(horizOffset) || !isFinite(vertOffset)) {
+      return false;
+    }
+    opacity = Math.max(0, Math.min(1, opacity));
+    var color = params.aColor === undefined
+      ? [0, 0, 0]
+      : __normalizeColor(params.aColor);
+    if (color === null) { return false; }
+    if (color.length === 1) {
+      color = [color[0], color[0], color[0]];
+    } else if (color.length === 4) {
+      var ink = [];
+      for (var inkIndex = 0; inkIndex < 4; inkIndex++) {
+        ink.push(Math.max(0, Math.min(1, color[inkIndex])));
+      }
+      color = [
+        (1 - ink[0]) * (1 - ink[3]),
+        (1 - ink[1]) * (1 - ink[3]),
+        (1 - ink[2]) * (1 - ink[3])
+      ];
+    } else if (color.length >= 3) {
+      color = [color[0], color[1], color[2]];
+    } else {
+      return false;
+    }
+    color = color.map(function (component) {
+      return Math.max(0, Math.min(1, component));
+    });
+    var start = params.nStart === undefined || params.nStart === null
+      ? null : Math.floor(Number(params.nStart));
+    var end = params.nEnd === undefined || params.nEnd === null
+      ? null : Math.floor(Number(params.nEnd));
+    if ((start !== null && (!isFinite(start) || start < 0)) ||
+        (end !== null && (!isFinite(end) || end < 0))) {
+      return false;
+    }
+    if (start === null && end !== null) { start = 0; }
+    if (end === null && start !== null) { end = start; }
+    if (start !== null) {
+      if (start > end) { return false; }
+      if (typeof __num_pages === "number" && __num_pages > 0 &&
+          (start >= __num_pages || end >= __num_pages)) {
+        return false;
+      }
+    }
+    var horizAlign = Number(params.nHorizAlign === undefined ? 1 : params.nHorizAlign);
+    var vertAlign = Number(params.nVertAlign === undefined ? 1 : params.nVertAlign);
+    var textAlign = Number(params.nTextAlign === undefined ? 0 : params.nTextAlign);
+    var horizName = horizAlign === 0 ? "left" : horizAlign === 2 ? "right" : "center";
+    var vertName = vertAlign === 3 ? "top" : vertAlign === 4 ? "bottom" : "center";
+    var textName = textAlign === 1 ? "center" : textAlign === 2 ? "right" : "left";
+    __watermarks.push({
+      text: text,
+      font_size: fontSize,
+      color: color,
+      start: start,
+      end: end,
+      on_top: params.bOnTop !== false,
+      rotation: rotation,
+      opacity: opacity,
+      scale: scale,
+      horiz_align: horizName,
+      vert_align: vertName,
+      horiz_offset: horizOffset,
+      vert_offset: vertOffset,
+      percentage: params.bPercentage === true,
+      text_align: textName
+    });
+    return true;
   },
   importIcon: function (oIcon, cPath) {
     __recordEffect("importIcon", cPath === undefined ? null : cPath, null);
@@ -4490,7 +4575,8 @@ function __torcular_envelope() {
     annotation_edits: __annotation_edits,
     document_actions: __document_actions,
     document_scripts: __document_scripts,
-    ocg_order: __ocg_order_edit
+    ocg_order: __ocg_order_edit,
+    watermarks: __watermarks
   });
 }
 "##;
