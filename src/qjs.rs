@@ -1791,7 +1791,6 @@ event.value = values;
         for expected in [
             "addScript",
             "exportXFAData",
-            "flattenPages",
             "removeDataObject",
             "setDataObjectContents",
             "setPageTransitions",
@@ -2415,6 +2414,34 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
         );
         assert_eq!(creates[4].subtype, "Ink");
         assert_eq!(creates[4].strokes, vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
+    }
+
+    #[test]
+    fn doc_flatten_pages_records_range_edit() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(4);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var all = doc.flattenPages();
+var range = doc.flattenPages(1, 2);
+var bad = doc.flattenPages(3, 2);
+event.value = [all, range, bad].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,false"));
+        assert_eq!(
+            result.page_edits,
+            vec![
+                crate::PageEdit::Flatten { start: 0, end: 3 },
+                crate::PageEdit::Flatten { start: 1, end: 2 },
+            ]
+        );
     }
 
     #[test]

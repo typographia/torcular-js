@@ -3066,10 +3066,14 @@ var doc = {
     return false;
   },
   flattenPages: function (nStart, nEnd) {
-    __recordEffect("flattenPages",
-      nStart === undefined ? null : String(nStart),
-      nEnd === undefined ? null : String(nEnd));
-    return false;
+    var start = nStart === undefined || nStart === null ? 0 : Math.floor(Number(nStart));
+    var end = nEnd === undefined || nEnd === null ? __num_pages - 1 : Math.floor(Number(nEnd));
+    if (!isFinite(start) || !isFinite(end) || start < 0 || end < start ||
+        start >= __num_pages || end >= __num_pages) {
+      return false;
+    }
+    __page_edits.push({ op: "flatten", start: start, end: end });
+    return true;
   },
   getAnnot: function (nPage, cName) {
     if (arguments.length !== 2) {

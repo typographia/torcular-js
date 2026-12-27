@@ -1007,6 +1007,7 @@ pub enum PageEdit {
     New { page: i32, width: f64, height: f64 },
     Rotate { start: u32, end: u32, rotation: i32 },
     Labels { labels: Vec<String> },
+    Flatten { start: u32, end: u32 },
 }
 
 /// Result of running one field action.
@@ -2169,6 +2170,10 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                                 .iter()
                                 .map(|value| value.as_str().map(str::to_string))
                                 .collect::<Option<Vec<_>>>()?,
+                        }),
+                        "flatten" => Some(PageEdit::Flatten {
+                            start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
+                            end: entry.get("end").and_then(serde_json::Value::as_u64)? as u32,
                         }),
                         _ => None,
                     }
