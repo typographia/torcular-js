@@ -11,6 +11,7 @@ var __effects = [];
 var __info_edits = Object.create(null);
 var __page_box_edits = [];
 var __page_edits = [];
+var __document_actions = [];
 var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
@@ -3272,9 +3273,20 @@ var doc = {
     return false;
   },
   setAction: function (cTrigger, cScript) {
-    __recordEffect("setAction", cTrigger === undefined ? null : String(cTrigger),
-      cScript === undefined ? null : String(cScript));
-    return false;
+    var key = String(cTrigger === undefined || cTrigger === null ? "" : cTrigger)
+      .replace(/^\s+|\s+$/g, "").toLowerCase();
+    var trigger = null;
+    if (key === "willclose" || key === "wc") { trigger = "WillClose"; }
+    else if (key === "willsave" || key === "ws") { trigger = "WillSave"; }
+    else if (key === "didsave" || key === "ds") { trigger = "DidSave"; }
+    else if (key === "willprint" || key === "wp") { trigger = "WillPrint"; }
+    else if (key === "didprint" || key === "dp") { trigger = "DidPrint"; }
+    if (trigger === null) { return false; }
+    var script = cScript === undefined || cScript === null ? "" : String(cScript);
+    __document_actions.push({
+      trigger: trigger, script: script, remove: script.length === 0
+    });
+    return true;
   },
   setDataObjectContents: function (cName) {
     __recordEffect("setDataObjectContents", cName === undefined ? null : String(cName), null);
@@ -4379,7 +4391,8 @@ function __torcular_envelope() {
     info_edits: __info_edits,
     page_box_edits: __page_box_edits,
     page_edits: __page_edits,
-    annotation_edits: __annotation_edits
+    annotation_edits: __annotation_edits,
+    document_actions: __document_actions
   });
 }
 "##;

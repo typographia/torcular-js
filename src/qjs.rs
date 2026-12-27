@@ -2415,6 +2415,48 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
     }
 
     #[test]
+    fn doc_set_action_records_document_actions() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var saved = doc.setAction("WillSave", "app.alert('saved');");
+var printed = doc.setAction("dp", "app.alert('printed');");
+var cleared = doc.setAction("wc", "");
+var bad = doc.setAction("Open", "x");
+event.value = [saved, printed, cleared, bad].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false"));
+        assert_eq!(
+            result.document_actions,
+            vec![
+                crate::DocumentActionEdit {
+                    trigger: "WillSave".to_string(),
+                    script: "app.alert('saved');".to_string(),
+                    remove: false,
+                },
+                crate::DocumentActionEdit {
+                    trigger: "DidPrint".to_string(),
+                    script: "app.alert('printed');".to_string(),
+                    remove: false,
+                },
+                crate::DocumentActionEdit {
+                    trigger: "WillClose".to_string(),
+                    script: String::new(),
+                    remove: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
     fn doc_set_page_action_records_page_edits() {
         let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(2);
         let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];

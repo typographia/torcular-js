@@ -1022,6 +1022,14 @@ pub enum PageEdit {
     Flatten { start: u32, end: u32 },
 }
 
+/// One document-level `/AA` JavaScript action edit (`WillClose` etc.).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DocumentActionEdit {
+    pub trigger: String,
+    pub script: String,
+    pub remove: bool,
+}
+
 /// Result of running one field action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActionResult {
@@ -1051,6 +1059,8 @@ pub struct ActionResult {
     pub page_edits: Vec<PageEdit>,
     /// Annotation property edits requested through `Annot.setProps`.
     pub annotation_edits: Vec<AnnotationEdit>,
+    /// Document-level `/AA` JavaScript action edits (`doc.setAction`).
+    pub document_actions: Vec<DocumentActionEdit>,
 }
 
 impl ActionResult {
@@ -2119,6 +2129,23 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let document_actions = object
+        .get("document_actions")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let entry = item.as_object()?;
+                    Some(DocumentActionEdit {
+                        trigger: entry.get("trigger")?.as_str()?.to_string(),
+                        script: entry.get("script")?.as_str()?.to_string(),
+                        remove: entry.get("remove")?.as_bool()?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let info_edits = object
         .get("info_edits")
         .and_then(serde_json::Value::as_object)
@@ -2252,6 +2279,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             page_box_edits,
             page_edits,
             annotation_edits,
+            document_actions,
         });
     }
     if kind.produces_value() {
@@ -2268,6 +2296,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             page_box_edits,
             page_edits,
             annotation_edits,
+            document_actions,
         });
     }
     if kind.is_document_or_page() {
@@ -2284,6 +2313,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             page_box_edits,
             page_edits,
             annotation_edits,
+            document_actions,
         });
     }
     Ok(ActionResult {
@@ -2299,6 +2329,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         page_box_edits,
         page_edits,
         annotation_edits,
+        document_actions,
     })
 }
 
@@ -2323,6 +2354,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
             annotation_edits: Vec::new(),
+            document_actions: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -2342,6 +2374,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
             annotation_edits: Vec::new(),
+            document_actions: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -2357,6 +2390,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             page_box_edits: Vec::new(),
             page_edits: Vec::new(),
             annotation_edits: Vec::new(),
+            document_actions: Vec::new(),
         })
     }
 }
