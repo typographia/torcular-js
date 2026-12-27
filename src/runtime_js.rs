@@ -3111,6 +3111,19 @@ var doc = {
         }
         if (same) { __annotations.splice(sourceIndex, 1); }
       }
+      for (var editIndex = __annotation_edits.length - 1; editIndex >= 0; editIndex--) {
+        var edit = __annotation_edits[editIndex];
+        if (!edit.create || String(edit.create.subtype).toLowerCase() !== "link") { continue; }
+        if (edit.create.page !== annotation.page) { continue; }
+        if (edit.create.uri !== annotation.uri) { continue; }
+        if (!edit.create.rect || !annotation.rect) { continue; }
+        if (edit.create.rect[0] === annotation.rect[0] &&
+            edit.create.rect[1] === annotation.rect[1] &&
+            edit.create.rect[2] === annotation.rect[2] &&
+            edit.create.rect[3] === annotation.rect[3]) {
+          __annotation_edits.splice(editIndex, 1);
+        }
+      }
       removed++;
     }
     return removed;
