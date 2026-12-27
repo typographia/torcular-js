@@ -2926,6 +2926,50 @@ event.value = [button.buttonGetIcon(1) ? button.buttonGetIcon(1).name : "",
     }
 
     #[test]
+    fn button_import_icon_resolves_host_file_paths() {
+        use crate::{FieldEntry, FieldKind, HostFile};
+        let event = FieldEvent::new("total", JsValue::Null).with_host_file(
+            HostFile::new("/icons/logo.png", b"\x89PNG\r\n\x1a\n".to_vec())
+                .with_format("png"),
+        );
+        let fields = [FieldEntry::new("button", JsValue::String("Off".to_string()))
+            .with_kind(FieldKind::PushButton)
+            .with_widgets(vec![crate::FieldWidget::new()])];
+        let script = r#"
+var button = getField("button");
+button.buttonImportIcon("/icons/logo.png", 1);
+button.buttonImportIcon("/icons/missing.png", 2);
+event.value = [button.buttonGetIcon(1), button.buttonGetIcon(2)].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("/icons/logo.png,"));
+        let mutation = result.mutations.iter().find(|m| m.name == "button").unwrap();
+        assert_eq!(mutation.icon_artworks.len(), 1);
+        assert_eq!(mutation.icon_artworks[0].face, 1);
+        assert_eq!(mutation.icon_artworks[0].bytes, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(mutation.icon_artworks[0].format, "png");
+        assert_eq!(
+            result
+                .effects
+                .iter()
+                .map(|effect| (
+                    effect.kind.as_str(),
+                    effect.target.as_deref(),
+                    effect.detail.as_deref()
+                ))
+                .collect::<Vec<_>>(),
+            vec![("buttonImportIcon", Some("/icons/missing.png"), Some("unsupported"))]
+        );
+    }
+
+    #[test]
     fn widget_display_flags_are_independent_of_the_field_flags() {
         use crate::{FieldEntry, FieldWidget};
         let event = FieldEvent::new("total", JsValue::Null);

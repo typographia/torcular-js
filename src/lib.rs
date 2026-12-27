@@ -322,6 +322,37 @@ impl fmt::Display for ActionKind {
     }
 }
 
+/// A host-supplied file resolved by path inside an Acrobat script program.
+///
+/// The script sandbox never opens files itself: hosts inject explicit bytes
+/// (for example a browser file picker or an in-memory asset bundle) and
+/// `buttonImportIcon` consumes only those registered paths.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostFile {
+    /// Exact path the script passes to an Acrobat host-file API.
+    pub path: String,
+    /// Raw file bytes (PNG/JPEG artwork for button icons).
+    pub bytes: Vec<u8>,
+    /// Optional MIME/format hint (`png`, `image/jpeg`, …); empty lets the
+    /// writer detect PNG/JPEG signatures.
+    pub format: String,
+}
+
+impl HostFile {
+    pub fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            path: path.into(),
+            bytes,
+            format: String::new(),
+        }
+    }
+
+    pub fn with_format(mut self, format: impl Into<String>) -> Self {
+        self.format = format.into();
+        self
+    }
+}
+
 /// The field environment handed to the script, mirroring the Acrobat event
 /// object (`event.value`, `event.change`, `event.rc`, `event.willCommit`, …).
 #[derive(Clone, Debug, PartialEq)]
@@ -367,6 +398,8 @@ pub struct FieldEvent {
     pub ocg_order: Option<Vec<OcgOrderNode>>,
     /// Annotation context for `doc.getAnnots`; `None` makes that method fail.
     pub annotations: Option<Vec<AnnotInfo>>,
+    /// Host-provided virtual files addressable by path from the script.
+    pub host_files: Vec<HostFile>,
 }
 
 impl FieldEvent {
@@ -393,6 +426,7 @@ impl FieldEvent {
             ocgs: None,
             ocg_order: None,
             annotations: None,
+            host_files: Vec::new(),
         }
     }
 
@@ -501,6 +535,19 @@ impl FieldEvent {
 
     pub fn with_annotations(mut self, annotations: Vec<AnnotInfo>) -> Self {
         self.annotations = Some(annotations);
+        self
+    }
+
+    /// Exposes explicit host bytes to Acrobat host-file APIs.  No filesystem
+    /// or network access is implied; unregistered paths stay unresolved.
+    pub fn with_host_files(mut self, files: Vec<HostFile>) -> Self {
+        self.host_files = files;
+        self
+    }
+
+    /// Adds one host-provided file path.
+    pub fn with_host_file(mut self, file: HostFile) -> Self {
+        self.host_files.push(file);
         self
     }
 }
@@ -1695,7 +1742,14 @@ fn action_program_inner(
         Some(annotations) => program.push_str(&js_annotations_literal(annotations)),
         None => program.push_str("null"),
     }
-    program.push_str(";\n");
+    program.push_str(";\nvar __host_files = Object.create(null);\n");
+    for file in &event.host_files {
+        program.push_str("__host_files[");
+        program.push_str(&JsValue::String(file.path.clone()).js_literal());
+        program.push_str("] = ");
+        program.push_str(&JsValue::String(host_file_data_uri(file)).js_literal());
+        program.push_str(";\n");
+    }
     program.push_str(crate::runtime_js::RUNTIME_JS);
 
     // `event` mirrors the pdf.js/ Acrobat field event.  Calculate starts with
@@ -1981,6 +2035,49 @@ fn js_annotations_literal(annotations: &[AnnotInfo]) -> String {
         out.push_str("] }");
     }
     out.push(']');
+    out
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut chunks = bytes.chunks_exact(3);
+    for chunk in &mut chunks {
+        let value = (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8) | u32::from(chunk[2]);
+        out.push(TABLE[((value >> 18) & 63) as usize] as char);
+        out.push(TABLE[((value >> 12) & 63) as usize] as char);
+        out.push(TABLE[((value >> 6) & 63) as usize] as char);
+        out.push(TABLE[(value & 63) as usize] as char);
+    }
+    let tail = chunks.remainder();
+    if tail.len() == 1 {
+        let value = u32::from(tail[0]) << 16;
+        out.push(TABLE[((value >> 18) & 63) as usize] as char);
+        out.push(TABLE[((value >> 12) & 63) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if tail.len() == 2 {
+        let value = (u32::from(tail[0]) << 16) | (u32::from(tail[1]) << 8);
+        out.push(TABLE[((value >> 18) & 63) as usize] as char);
+        out.push(TABLE[((value >> 12) & 63) as usize] as char);
+        out.push(TABLE[((value >> 6) & 63) as usize] as char);
+        out.push('=');
+    }
+    out
+}
+
+fn host_file_data_uri(file: &HostFile) -> String {
+    let format = file.format.trim().to_ascii_lowercase();
+    let mime = match format.as_str() {
+        "png" | "image/png" => "image/png",
+        "jpg" | "jpeg" | "pjpeg" | "image/jpg" | "image/jpeg" | "image/pjpeg" => "image/jpeg",
+        _ => "",
+    };
+    let mut out = String::with_capacity(24 + file.bytes.len().div_ceil(3) * 4);
+    out.push_str("data:");
+    out.push_str(mime);
+    out.push_str(";base64,");
+    out.push_str(&encode_base64(&file.bytes));
     out
 }
 

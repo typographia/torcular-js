@@ -1557,6 +1557,16 @@ function __fieldObject(name) {
       object.buttonSetIcon(cPath, nFace);
       return;
     }
+    if (typeof cPath === "string" && __host_files && __host_files[cPath] !== undefined) {
+      var hostArtwork = __parseIconArtwork(__host_files[cPath]);
+      if (hostArtwork !== null) {
+        var hostFace = __faceIndex(nFace);
+        if (!entry.button_icons) { entry.button_icons = []; }
+        entry.button_icons[hostFace] = cPath;
+        __markIconArtwork(name, hostFace, hostArtwork);
+        return;
+      }
+    }
     __recordEffect("buttonImportIcon", cPath === undefined ? null : cPath, "unsupported");
   };
   object.signatureGetModifications = function () { return []; };
