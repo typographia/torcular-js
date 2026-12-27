@@ -163,6 +163,29 @@ pub struct FieldActionEdit {
     pub remove: bool,
 }
 
+/// One new annotation requested through `doc.addAnnot` / `doc.addLink`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NewAnnotationEdit {
+    /// Zero-based page carrying the annotation.
+    pub page: u32,
+    /// Annotation subtype, e.g. `Highlight` or `Link`.
+    pub subtype: String,
+    /// `/Rect` in PDF user-space coordinates.
+    pub rect: [f64; 4],
+    /// Markup line rectangles (inclusive of the annotation rect).
+    pub rects: Vec<[f64; 4]>,
+    pub color: Option<[f64; 3]>,
+    pub fill_color: Option<[f64; 3]>,
+    pub opacity: Option<f32>,
+    pub border_width: Option<f32>,
+    pub border_style: Option<String>,
+    pub flags: Option<u32>,
+    pub contents: Option<String>,
+    pub author: Option<String>,
+    pub name: Option<String>,
+    pub uri: Option<String>,
+}
+
 /// One annotation property edit requested through `Annot.setProps`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AnnotationEdit {
@@ -192,6 +215,8 @@ pub struct AnnotationEdit {
     pub border_width: Option<f32>,
     /// New `/BS /S` border style.
     pub border_style: Option<String>,
+    /// Create a new annotation instead of editing an existing one.
+    pub create: Option<NewAnnotationEdit>,
 }
 
 /// Parameters for a field created through `doc.addField`.
@@ -831,8 +856,77 @@ fn parse_faces(value: &serde_json::Value) -> Vec<FaceText> {
     faces
 }
 
+fn parse_new_annotation(value: &serde_json::Value) -> Option<NewAnnotationEdit> {
+    let object = value.as_object()?;
+    let page = object.get("page").and_then(json_u64).map(|page| page as u32)?;
+    let subtype = object.get("subtype")?.as_str()?.to_string();
+    let rect = object.get("rect").and_then(json_rect)?;
+    let rects = object
+        .get("rects")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| items.iter().filter_map(json_rect).collect())
+        .unwrap_or_default();
+    let color = object.get("color").and_then(json_color).and_then(|values| match values.len() {
+        1 => Some([values[0], values[0], values[0]]),
+        3 => Some([values[0], values[1], values[2]]),
+        _ => None,
+    });
+    let fill_color = object
+        .get("fill_color")
+        .and_then(json_color)
+        .and_then(|values| match values.len() {
+            1 => Some([values[0], values[0], values[0]]),
+            3 => Some([values[0], values[1], values[2]]),
+            _ => None,
+        });
+    let opacity = object
+        .get("opacity")
+        .and_then(json_f64)
+        .map(|value| value.clamp(0.0, 1.0) as f32);
+    let border_width = object
+        .get("border_width")
+        .and_then(json_f64)
+        .map(|width| width.clamp(0.0, 100.0) as f32);
+    let border_style = object
+        .get("border_style")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    let flags = object
+        .get("flags")
+        .and_then(json_u64)
+        .and_then(|flags| u32::try_from(flags).ok());
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+    };
+    Some(NewAnnotationEdit {
+        page,
+        subtype,
+        rect,
+        rects,
+        color,
+        fill_color,
+        opacity,
+        border_width,
+        border_style,
+        flags,
+        contents: text("contents"),
+        author: text("author"),
+        name: text("name"),
+        uri: text("uri"),
+    })
+}
+
 pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<AnnotationEdit> {
     let object = value.as_object()?;
+    if let Some(create) = object.get("create") {
+        return Some(AnnotationEdit {
+            create: Some(parse_new_annotation(create)?),
+            ..AnnotationEdit::default()
+        });
+    }
     let page = object
         .get("page")
         .and_then(json_u64)
@@ -922,6 +1016,7 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         opacity,
         border_width,
         border_style,
+        create: None,
     })
 }
 

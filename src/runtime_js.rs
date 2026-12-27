@@ -1665,6 +1665,73 @@ function __annotationRect(value) {
   }
   return null;
 }
+function __newAnnotationColor(value) {
+  if (Array.isArray(value) && typeof value[0] === "string") { value = value.slice(1); }
+  return __annotationColor(value);
+}
+function __newAnnotationRects(value) {
+  var rects = [];
+  if (!Array.isArray(value)) { return rects; }
+  if (value.length > 0 && typeof value[0] === "number") {
+    for (var index = 0; index + 7 < value.length; index += 8) {
+      var quad = [];
+      var valid = true;
+      for (var offset = 0; offset < 8; offset++) {
+        var number = Number(value[index + offset]);
+        if (!isFinite(number)) { valid = false; break; }
+        quad.push(number);
+      }
+      if (!valid) { continue; }
+      rects.push([
+        Math.min(quad[0], quad[2], quad[4], quad[6]),
+        Math.min(quad[1], quad[3], quad[5], quad[7]),
+        Math.max(quad[0], quad[2], quad[4], quad[6]),
+        Math.max(quad[1], quad[3], quad[5], quad[7])
+      ]);
+    }
+    return rects;
+  }
+  for (var item = 0; item < value.length; item++) {
+    var next = __annotationRect(value[item]);
+    if (next !== null) { rects.push(next); }
+  }
+  return rects;
+}
+function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
+  if (!options || typeof options !== "object") { return false; }
+  var pageValue = options.page !== undefined ? options.page : options.nPage;
+  var page = Math.floor(Number(pageValue));
+  if (!isFinite(page) || page < 0 || page >= __num_pages) { return false; }
+  var subtype = forcedSubtype !== undefined ? String(forcedSubtype) : String(options.type || options.subtype || "");
+  if (subtype === "") { return false; }
+  var rect = __annotationRect(options.rect !== undefined ? options.rect : options.aRect);
+  if (rect === null) { return false; }
+  var create = { page: page, subtype: subtype, rect: rect, rects: [] };
+  if (options.rects !== undefined) { create.rects = __newAnnotationRects(options.rects); }
+  if (options.quadPoints !== undefined && create.rects.length === 0) {
+    create.rects = __newAnnotationRects(options.quadPoints);
+  }
+  var color = __newAnnotationColor(options.strokeColor !== undefined ? options.strokeColor : options.color);
+  if (color !== null) { create.color = color; }
+  var fill = __newAnnotationColor(options.fillColor !== undefined ? options.fillColor : options.interiorColor);
+  if (fill !== null) { create.fill_color = fill; }
+  var opacity = Number(options.opacity);
+  if (isFinite(opacity)) { create.opacity = Math.max(0, Math.min(1, opacity)); }
+  var borderWidth = Number(options.borderWidth);
+  if (isFinite(borderWidth)) { create.border_width = Math.max(0, Math.min(100, borderWidth)); }
+  if (options.borderStyle !== undefined) { create.border_style = String(options.borderStyle); }
+  var flags = Number(options.flags);
+  if (isFinite(flags)) { create.flags = flags >>> 0; }
+  if (options.contents !== undefined) { create.contents = String(options.contents); }
+  if (options.author !== undefined) { create.author = String(options.author); }
+  if (options.name !== undefined) { create.name = String(options.name); }
+  if (options.subject !== undefined) { create.subject = String(options.subject); }
+  var uri = forcedUri !== undefined ? forcedUri
+    : (options.URL !== undefined ? options.URL : (options.cURL !== undefined ? options.cURL : options.uri));
+  if (uri !== undefined && uri !== null && String(uri) !== "") { create.uri = String(uri); }
+  __annotation_edits.push({ page: page, create: create });
+  return true;
+}
 function __markOcgState(name, state) {
   for (var index = 0; index < __ocg_mutations.length; index++) {
     if (__ocg_mutations[index].name === name) {
@@ -2850,12 +2917,17 @@ var doc = {
     return out;
   },
   calculateNow: function () { __calculate_now = true; },
-  addAnnot: function () { __recordEffect("addAnnot", null, null); return false; },
+  addAnnot: function (oParams) { return __pushNewAnnotation(oParams); },
   addIcon: function (cName) {
     __recordEffect("addIcon", cName === undefined ? null : String(cName), null);
     return false;
   },
-  addLink: function () { __recordEffect("addLink", null, null); return false; },
+  addLink: function (oParams, aRect, cURL) {
+    if (oParams && typeof oParams === "object") {
+      return __pushNewAnnotation(oParams, "Link", undefined);
+    }
+    return __pushNewAnnotation({ page: oParams, rect: aRect, URL: cURL }, "Link", cURL);
+  },
   addRecipientListCryptFilter: function () {
     __recordEffect("addRecipientListCryptFilter", null, null);
     return false;

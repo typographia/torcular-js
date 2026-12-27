@@ -1789,7 +1789,6 @@ event.value = values;
         }
         let kinds: Vec<&str> = result.effects.iter().map(|effect| effect.kind.as_str()).collect();
         for expected in [
-            "addAnnot",
             "addScript",
             "exportXFAData",
             "flattenPages",
@@ -2347,6 +2346,56 @@ event.value = [
         assert_eq!(flag_edit.subject.as_deref(), Some("Sub"));
         assert_eq!(flag_edit.opacity, Some(0.4));
         assert_eq!(flag_edit.fill_color, Some([0.9, 0.8, 0.7]));
+    }
+
+    #[test]
+    fn doc_add_annot_and_link_record_create_edits() {
+        let event = FieldEvent::new("out", JsValue::Null).with_page_count(2);
+        let script = r#"
+var created = doc.addAnnot({
+  page: 0, type: "Highlight", rect: [10, 20, 30, 40],
+  quadPoints: [10, 40, 30, 40, 10, 20, 30, 20],
+  author: "Ann", contents: "Note", name: "n1", opacity: 0.5,
+  strokeColor: ["RGB", 1, 0, 0], borderWidth: 2, borderStyle: "dashed", flags: 4
+});
+var linked = doc.addLink({ page: 1, rect: [0, 0, 10, 10], URL: "https://example.invalid" });
+var positional = doc.addLink(1, [20, 20, 30, 30], "https://example.invalid/2");
+var bad = doc.addAnnot({ page: 0, type: "Highlight", rect: [0, 0, 0] });
+event.value = [created, linked, positional, bad].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("true,true,true,false"));
+        let creates: Vec<&crate::NewAnnotationEdit> = result
+            .annotation_edits
+            .iter()
+            .filter_map(|edit| edit.create.as_ref())
+            .collect();
+        assert_eq!(creates.len(), 3);
+        assert_eq!(creates[0].page, 0);
+        assert_eq!(creates[0].subtype, "Highlight");
+        assert_eq!(creates[0].rect, [10.0, 20.0, 30.0, 40.0]);
+        assert_eq!(creates[0].rects, vec![[10.0, 20.0, 30.0, 40.0]]);
+        assert_eq!(creates[0].color, Some([1.0, 0.0, 0.0]));
+        assert_eq!(creates[0].opacity, Some(0.5));
+        assert_eq!(creates[0].border_width, Some(2.0));
+        assert_eq!(creates[0].border_style.as_deref(), Some("dashed"));
+        assert_eq!(creates[0].flags, Some(4));
+        assert_eq!(creates[0].contents.as_deref(), Some("Note"));
+        assert_eq!(creates[0].author.as_deref(), Some("Ann"));
+        assert_eq!(creates[0].name.as_deref(), Some("n1"));
+        assert_eq!(creates[1].subtype, "Link");
+        assert_eq!(creates[1].page, 1);
+        assert_eq!(creates[1].uri.as_deref(), Some("https://example.invalid"));
+        assert_eq!(creates[2].subtype, "Link");
+        assert_eq!(creates[2].rect, [20.0, 20.0, 30.0, 30.0]);
+        assert_eq!(creates[2].uri.as_deref(), Some("https://example.invalid/2"));
     }
 
     #[test]
