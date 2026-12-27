@@ -1549,7 +1549,6 @@ doc.getIcon({ cName: "icon1" });
 doc.getSound({ cName: "sound1" });
 doc.importSound({ cName: "sound1" }, "/tmp/sound.wav");
 doc.getTemplate();
-doc.addWeblinks({ cPath: "/tmp/links" });
 app.openDoc("/tmp/other.pdf");
 app.newDoc();
 var contents = doc.getDataObjectContents("data");
@@ -1595,7 +1594,6 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("getSound", Some("sound1")),
                 ("importSound", Some("/tmp/sound.wav")),
                 ("getTemplate", None),
-                ("addWeblinks", Some("/tmp/links")),
                 ("openDoc", Some("/tmp/other.pdf")),
                 ("newDoc", None),
                 ("getDataObjectContents", Some("data")),
@@ -1738,7 +1736,7 @@ var values = [
   typeof doc.removeScript, doc.removeScript(),
   typeof doc.removeTemplate, doc.removeTemplate("t"),
   typeof doc.removeThumbnails, doc.removeThumbnails(),
-  typeof doc.removeWeblinks, doc.removeWeblinks(),
+  typeof doc.removeWeblinks, (function () { try { return doc.removeWeblinks(); } catch (error) { return "error"; } })(),
   typeof doc.scroll, doc.scroll(1, 2),
   typeof doc.selectPageNthWord, doc.selectPageNthWord(0, 0, true),
   typeof doc.setAction, doc.setAction("Mouse Up", "x"),
@@ -2599,6 +2597,81 @@ event.value = [array, numeric, badStyle, doc.getPageLabel(0), doc.getPageLabel(1
             unreachable!()
         };
         assert_eq!(labels.as_slice(), ["i", "A-1", "A-2"]);
+    }
+
+    #[test]
+    fn doc_weblinks_scan_page_words_and_remove_uri_links() {
+        use crate::{AnnotInfo, PageText, PageWord};
+        let event = FieldEvent::new("out", JsValue::Null)
+            .with_page_count(2)
+            .with_page_text(vec![
+                PageText {
+                    words: vec![
+                        PageWord {
+                            text: "Visit".to_string(),
+                            quads: vec![[10.0, 20.0, 30.0, 20.0, 10.0, 30.0, 30.0, 30.0]],
+                        },
+                        PageWord {
+                            text: "https://example.invalid/a.".to_string(),
+                            quads: vec![[40.0, 50.0, 160.0, 50.0, 40.0, 60.0, 160.0, 60.0]],
+                        },
+                    ],
+                },
+                PageText {
+                    words: vec![PageWord {
+                        text: "http://example.invalid/b".to_string(),
+                        quads: vec![[5.0, 6.0, 105.0, 6.0, 5.0, 16.0, 105.0, 16.0]],
+                    }],
+                },
+            ])
+            .with_annotations(vec![AnnotInfo {
+                page: 1,
+                id: Some((9, 0)),
+                subtype: "Link".to_string(),
+                rect: Some([1.0, 2.0, 3.0, 4.0]),
+                uri: Some("https://old.invalid".to_string()),
+                ..AnnotInfo::default()
+            }]);
+        let script = r#"
+var first = doc.addWeblinks(0);
+var duplicate = doc.addWeblinks(0);
+var all = doc.addWeblinks();
+var links = doc.getLinks(0);
+var removed = doc.removeWeblinks(1);
+var again = doc.removeWeblinks(1);
+event.value = [
+  first, duplicate, all, links.length, links[0].uri, links[0].rect.join(":"),
+  removed, again, doc.getAnnots(1).length, doc.getLinks(0).length
+].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("1,0,1,1,https://example.invalid/a,40:50:160:60,2,0,0,1")
+        );
+        assert_eq!(result.annotation_edits.len(), 2);
+        let create = result
+            .annotation_edits
+            .iter()
+            .find(|edit| edit.create.is_some())
+            .expect("page 0 link create");
+        assert_eq!(create.page, 0);
+        assert_eq!(create.create.as_ref().unwrap().uri.as_deref(), Some("https://example.invalid/a"));
+        assert_eq!(create.create.as_ref().unwrap().rect, [40.0, 50.0, 160.0, 60.0]);
+        let removed = result
+            .annotation_edits
+            .iter()
+            .find(|edit| edit.remove)
+            .expect("existing link delete");
+        assert_eq!(removed.id, Some((9, 0)));
+        assert_eq!(removed.page, 1);
     }
 
     #[test]

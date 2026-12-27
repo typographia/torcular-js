@@ -1800,6 +1800,64 @@ function __pushNewAnnotation(options, forcedSubtype, forcedUri) {
   });
   return true;
 }
+function __webLinkRange(nStart, nEnd) {
+  var start;
+  var end;
+  if (nStart === undefined || nStart === null) {
+    start = 0;
+    end = nEnd === undefined || nEnd === null
+      ? __num_pages - 1 : Math.floor(Number(nEnd));
+  } else {
+    start = Math.floor(Number(nStart));
+    end = nEnd === undefined || nEnd === null ? start : Math.floor(Number(nEnd));
+  }
+  if (!isFinite(start) || !isFinite(end) || start < 0 || end < start ||
+      start >= __num_pages || end >= __num_pages) {
+    return null;
+  }
+  return [start, end];
+}
+function __webLinkUrl(value) {
+  var text = String(value === null || value === undefined ? "" : value)
+    .replace(/^[\s(\[<]+/, "").replace(/[\s.,;:!?)\]>]+$/, "");
+  return /^https?:\/\//i.test(text) && text.length > 7 ? text : "";
+}
+function __dropAnnotation(annotation) {
+  if (annotation.id) {
+    __annotation_edits.push({
+      page: annotation.page,
+      id: annotation.id.slice(),
+      remove: true
+    });
+  }
+  for (var sourceIndex = __annotations.length - 1; sourceIndex >= 0; sourceIndex--) {
+    var source = __annotations[sourceIndex];
+    var same = false;
+    if (annotation.id && source.id) {
+      same = source.id[0] === annotation.id[0] && source.id[1] === annotation.id[1];
+    } else if (source.page === annotation.page &&
+               String(source.subtype).toLowerCase() === String(annotation.subtype).toLowerCase() &&
+               source.uri === annotation.uri &&
+               source.rect && annotation.rect) {
+      same = source.rect[0] === annotation.rect[0] && source.rect[1] === annotation.rect[1] &&
+             source.rect[2] === annotation.rect[2] && source.rect[3] === annotation.rect[3];
+    }
+    if (same) { __annotations.splice(sourceIndex, 1); }
+  }
+  for (var editIndex = __annotation_edits.length - 1; editIndex >= 0; editIndex--) {
+    var edit = __annotation_edits[editIndex];
+    if (!edit.create || String(edit.create.subtype).toLowerCase() !== "link") { continue; }
+    if (edit.create.page !== annotation.page) { continue; }
+    if (edit.create.uri !== annotation.uri) { continue; }
+    if (!edit.create.rect || !annotation.rect) { continue; }
+    if (edit.create.rect[0] === annotation.rect[0] &&
+        edit.create.rect[1] === annotation.rect[1] &&
+        edit.create.rect[2] === annotation.rect[2] &&
+        edit.create.rect[3] === annotation.rect[3]) {
+      __annotation_edits.splice(editIndex, 1);
+    }
+  }
+}
 function __pageLabelRoman(value) {
   var number = Math.floor(Number(value));
   if (!isFinite(number) || number <= 0) { return String(value); }
@@ -2880,10 +2938,52 @@ var doc = {
     __recordEffect("getTemplate", null, null);
     return null;
   },
-  addWeblinks: function (oParams) {
-    __recordEffect("addWeblinks",
-      oParams && typeof oParams === "object" ? (oParams.cPath || null) : null, null);
-    return false;
+  addWeblinks: function (nStart, nEnd) {
+    if (__page_text === null || __page_text === undefined) {
+      throw new Error("doc.addWeblinks is not supported in this context: page text is unavailable");
+    }
+    var range = __webLinkRange(nStart, nEnd);
+    if (range === null) { return 0; }
+    var added = 0;
+    for (var page = range[0]; page <= range[1]; page++) {
+      var pageData = __page_text[page];
+      var words = pageData && pageData.words ? pageData.words : [];
+      for (var wordIndex = 0; wordIndex < words.length; wordIndex++) {
+        var word = words[wordIndex];
+        var url = __webLinkUrl(word.text);
+        if (url === "") { continue; }
+        var quads = word.quads;
+        if (!Array.isArray(quads) || quads.length === 0) { continue; }
+        var quad = quads[0];
+        if (!Array.isArray(quad) || quad.length < 8) { continue; }
+        var x0 = Math.min(quad[0], quad[2], quad[4], quad[6]);
+        var x1 = Math.max(quad[0], quad[2], quad[4], quad[6]);
+        var y0 = Math.min(quad[1], quad[3], quad[5], quad[7]);
+        var y1 = Math.max(quad[1], quad[3], quad[5], quad[7]);
+        var rect = [x0, y0, x1, y1];
+        var duplicate = false;
+        if (Array.isArray(__annotations)) {
+          for (var sourceIndex = 0; sourceIndex < __annotations.length; sourceIndex++) {
+            var source = __annotations[sourceIndex];
+            if (source.page === page &&
+                String(source.subtype).toLowerCase() === "link" &&
+                source.uri === url && source.rect &&
+                source.rect[0] === rect[0] && source.rect[1] === rect[1] &&
+                source.rect[2] === rect[2] && source.rect[3] === rect[3]) {
+              duplicate = true;
+              break;
+            }
+          }
+        }
+        if (duplicate) { continue; }
+        if (__pushNewAnnotation({
+          page: page, rect: rect, quadPoints: quad.slice(0, 8)
+        }, "Link", url)) {
+          added++;
+        }
+      }
+    }
+    return added;
   },
   importDataObject: function (cName, cPath) {
     __recordEffect("importDataObject", cPath === undefined ? null : cPath,
@@ -3136,40 +3236,7 @@ var doc = {
     for (var index = links.length - 1; index >= 0; index--) {
       var annotation = links[index];
       if (String(annotation.subtype).toLowerCase() !== "link") { continue; }
-      if (annotation.id) {
-        __annotation_edits.push({
-          page: annotation.page,
-          id: annotation.id.slice(),
-          remove: true
-        });
-      }
-      for (var sourceIndex = __annotations.length - 1; sourceIndex >= 0; sourceIndex--) {
-        var source = __annotations[sourceIndex];
-        var same = false;
-        if (annotation.id && source.id) {
-          same = source.id[0] === annotation.id[0] && source.id[1] === annotation.id[1];
-        } else if (source.page === annotation.page &&
-                   String(source.subtype).toLowerCase() === "link" &&
-                   source.uri === annotation.uri &&
-                   source.rect && annotation.rect) {
-          same = source.rect[0] === annotation.rect[0] && source.rect[1] === annotation.rect[1] &&
-                 source.rect[2] === annotation.rect[2] && source.rect[3] === annotation.rect[3];
-        }
-        if (same) { __annotations.splice(sourceIndex, 1); }
-      }
-      for (var editIndex = __annotation_edits.length - 1; editIndex >= 0; editIndex--) {
-        var edit = __annotation_edits[editIndex];
-        if (!edit.create || String(edit.create.subtype).toLowerCase() !== "link") { continue; }
-        if (edit.create.page !== annotation.page) { continue; }
-        if (edit.create.uri !== annotation.uri) { continue; }
-        if (!edit.create.rect || !annotation.rect) { continue; }
-        if (edit.create.rect[0] === annotation.rect[0] &&
-            edit.create.rect[1] === annotation.rect[1] &&
-            edit.create.rect[2] === annotation.rect[2] &&
-            edit.create.rect[3] === annotation.rect[3]) {
-          __annotation_edits.splice(editIndex, 1);
-        }
-      }
+      __dropAnnotation(annotation);
       removed++;
     }
     return removed;
@@ -3178,7 +3245,23 @@ var doc = {
   removeScript: function () { __recordEffect("removeScript", null, null); return false; },
   removeTemplate: function () { __recordEffect("removeTemplate", null, null); return false; },
   removeThumbnails: function () { __recordEffect("removeThumbnails", null, null); return false; },
-  removeWeblinks: function () { __recordEffect("removeWeblinks", null, null); return false; },
+  removeWeblinks: function (nStart, nEnd) {
+    if (__annotations === null || __annotations === undefined) {
+      throw new Error("doc.removeWeblinks is not supported in this context: annotation data is unavailable");
+    }
+    var range = __webLinkRange(nStart, nEnd);
+    if (range === null) { return 0; }
+    var removed = 0;
+    for (var index = __annotations.length - 1; index >= 0; index--) {
+      var annotation = __annotations[index];
+      if (annotation.page < range[0] || annotation.page > range[1]) { continue; }
+      if (String(annotation.subtype).toLowerCase() !== "link") { continue; }
+      if (!annotation.uri || String(annotation.uri) === "") { continue; }
+      __dropAnnotation(annotation);
+      removed++;
+    }
+    return removed;
+  },
   scroll: function (nX, nY) {
     __recordEffect("scroll", nX === undefined ? null : String(nX), nY === undefined ? null : String(nY));
   },
