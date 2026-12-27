@@ -1787,7 +1787,6 @@ event.value = values;
         }
         let kinds: Vec<&str> = result.effects.iter().map(|effect| effect.kind.as_str()).collect();
         for expected in [
-            "addScript",
             "exportXFAData",
             "removeDataObject",
             "setDataObjectContents",
@@ -1797,8 +1796,6 @@ event.value = values;
         ] {
             assert!(kinds.contains(&expected), "missing effect {expected}");
         }
-        let script_effect = result.effects.iter().find(|effect| effect.kind == "addScript").unwrap();
-        assert_eq!(script_effect.target.as_deref(), Some("after"));
         let menu_effect = result.effects.iter().find(|effect| effect.kind == "addMenuItem").unwrap();
         assert_eq!(menu_effect.target.as_deref(), Some("m"));
     }
@@ -2412,6 +2409,44 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
         );
         assert_eq!(creates[4].subtype, "Ink");
         assert_eq!(creates[4].strokes, vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
+    }
+
+    #[test]
+    fn doc_add_and_remove_scripts_record_document_script_edits() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+doc.addScript("My Code", "app.beep(0);");
+doc.addScript("Other", "app.alert(1);");
+doc.addScript("My Code", "app.beep(1);");
+doc.removeScript("Other");
+doc.removeScript("");
+event.value = "ok";
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(result.value_string().as_deref(), Some("ok"));
+        assert_eq!(
+            result.document_scripts,
+            vec![
+                crate::DocumentScriptEdit {
+                    name: "My Code".to_string(),
+                    script: "app.beep(1);".to_string(),
+                    remove: false,
+                },
+                crate::DocumentScriptEdit {
+                    name: "Other".to_string(),
+                    script: String::new(),
+                    remove: true,
+                },
+            ]
+        );
     }
 
     #[test]

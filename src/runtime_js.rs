@@ -12,6 +12,7 @@ var __info_edits = Object.create(null);
 var __page_box_edits = [];
 var __page_edits = [];
 var __document_actions = [];
+var __document_scripts = [];
 var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
@@ -3135,9 +3136,23 @@ var doc = {
     return false;
   },
   addRequirement: function () { __recordEffect("addRequirement", null, null); return false; },
-  addScript: function (cScript, bAfter) {
-    __recordEffect("addScript", bAfter ? "after" : "before", null);
-    return false;
+  addScript: function (cName, cScript) {
+    var name = cName === undefined || cName === null ? "" : String(cName);
+    if (name === "" || cScript === undefined || cScript === null) { return false; }
+    var script = String(cScript);
+    if (script === "") {
+      doc.removeScript(name);
+      return undefined;
+    }
+    for (var index = 0; index < __document_scripts.length; index++) {
+      if (__document_scripts[index].name === name) {
+        __document_scripts[index].script = script;
+        __document_scripts[index].remove = false;
+        return undefined;
+      }
+    }
+    __document_scripts.push({ name: name, script: script, remove: false });
+    return undefined;
   },
   addThumbnails: function () { __recordEffect("addThumbnails", null, null); return false; },
   colorConvertPage: function () { __recordEffect("colorConvertPage", null, null); return false; },
@@ -3243,7 +3258,19 @@ var doc = {
     return removed;
   },
   removeRequirement: function () { __recordEffect("removeRequirement", null, null); return false; },
-  removeScript: function () { __recordEffect("removeScript", null, null); return false; },
+  removeScript: function (cName) {
+    var name = cName === undefined || cName === null ? "" : String(cName);
+    if (name === "") { return false; }
+    for (var index = 0; index < __document_scripts.length; index++) {
+      if (__document_scripts[index].name === name) {
+        __document_scripts[index].script = "";
+        __document_scripts[index].remove = true;
+        return undefined;
+      }
+    }
+    __document_scripts.push({ name: name, script: "", remove: true });
+    return undefined;
+  },
   removeTemplate: function () { __recordEffect("removeTemplate", null, null); return false; },
   removeThumbnails: function () { __recordEffect("removeThumbnails", null, null); return false; },
   removeWeblinks: function (nStart, nEnd) {
@@ -4392,7 +4419,8 @@ function __torcular_envelope() {
     page_box_edits: __page_box_edits,
     page_edits: __page_edits,
     annotation_edits: __annotation_edits,
-    document_actions: __document_actions
+    document_actions: __document_actions,
+    document_scripts: __document_scripts
   });
 }
 "##;
