@@ -3110,7 +3110,15 @@ var doc = {
   },
   getNthTemplate: function () { return null; },
   getOCGOrder: function () { return []; },
-  getPageTransition: function () { return null; },
+  getPageTransition: function (nPage) {
+    var page = nPage === undefined || nPage === null ? 0 : Math.floor(Number(nPage));
+    if (!isFinite(page) || page < 0) { return null; }
+    var list = __doc_meta.page_transitions;
+    if (Array.isArray(list) && page < list.length) {
+      return [Number(list[page][0]), String(list[page][1]), Number(list[page][2])];
+    }
+    return [-1, "Replace", 0];
+  },
   removeDataObject: function (cName) {
     __recordEffect("removeDataObject", cName === undefined ? null : String(cName), null);
     return false;
@@ -3265,7 +3273,68 @@ var doc = {
     }
     return true;
   },
-  setPageTransitions: function () { __recordEffect("setPageTransitions", null, null); return false; },
+  setPageTransitions: function (nStart, nEnd, aTrans) {
+    if (nStart && typeof nStart === "object") {
+      var params = nStart;
+      aTrans = params.aTrans;
+      nEnd = params.nEnd;
+      nStart = params.nStart;
+    }
+    var start;
+    var end;
+    if (nStart === undefined && nEnd === undefined) {
+      start = 0;
+      end = __num_pages - 1;
+    } else if (nStart === undefined) {
+      start = 0;
+      end = Math.floor(Number(nEnd));
+    } else if (nEnd === undefined) {
+      start = Math.floor(Number(nStart));
+      end = start;
+    } else {
+      start = Math.floor(Number(nStart));
+      end = Math.floor(Number(nEnd));
+    }
+    if (!isFinite(start) || !isFinite(end) || start < 0 || end < start ||
+        start >= __num_pages || end >= __num_pages) {
+      return false;
+    }
+    var remove = aTrans === undefined || aTrans === null;
+    var duration = -1;
+    var transition = "Replace";
+    var transDuration = 0;
+    if (!remove) {
+      if (!Array.isArray(aTrans) || aTrans.length < 3) { return false; }
+      duration = Number(aTrans[0]);
+      transition = String(aTrans[1]);
+      transDuration = Number(aTrans[2]);
+      if (!isFinite(duration) || !isFinite(transDuration) || transDuration < 0 ||
+          app.fs.transitions.indexOf(transition) < 0) {
+        return false;
+      }
+    }
+    var list = [];
+    for (var index = 0; index < __num_pages; index++) {
+      var current = __doc_meta.page_transitions && __doc_meta.page_transitions[index];
+      list.push(current
+        ? [Number(current[0]), String(current[1]), Number(current[2])]
+        : [-1, "Replace", 0]);
+    }
+    for (var page = start; page <= end; page++) {
+      list[page] = [duration, transition, transDuration];
+    }
+    __doc_meta.page_transitions = list;
+    __page_edits.push({
+      op: "transitions",
+      start: start,
+      end: end,
+      remove: remove,
+      duration: duration,
+      transition: transition,
+      trans_duration: transDuration
+    });
+    return true;
+  },
   spawnPageFromTemplate: function () {
     __recordEffect("spawnPageFromTemplate", null, null);
     return null;

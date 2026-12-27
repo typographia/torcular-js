@@ -223,6 +223,8 @@ pub struct DocumentMeta {
     pub page_media_boxes: Vec<[f64; 4]>,
     /// CropBox per page as `[left, top, right, bottom]` in PDF points.
     pub page_crop_boxes: Vec<[f64; 4]>,
+    /// Page display/transition tuples `[duration, transition, effect_duration]`.
+    pub page_transitions: Vec<(f64, String, f64)>,
 }
 
 /// Which `/AA` entry (or XFA script) is being run.
@@ -1008,6 +1010,14 @@ pub enum PageEdit {
     Rotate { start: u32, end: u32, rotation: i32 },
     Labels { labels: Vec<String> },
     TabOrder { page: u32, order: String },
+    Transitions {
+        start: u32,
+        end: u32,
+        remove: bool,
+        duration: f64,
+        transition: String,
+        trans_duration: f64,
+    },
     Flatten { start: u32, end: u32 },
 }
 
@@ -1606,7 +1616,22 @@ fn action_program_inner(
     program.push_str(&js_page_boxes(&event.document.page_media_boxes));
     program.push_str(", page_crop_boxes: ");
     program.push_str(&js_page_boxes(&event.document.page_crop_boxes));
-    program.push_str(" };\nvar __initial_dirty = ");
+    program.push_str(", page_transitions: [");
+    for (index, (duration, transition, trans_duration)) in
+        event.document.page_transitions.iter().enumerate()
+    {
+        if index > 0 {
+            program.push_str(", ");
+        }
+        program.push('[');
+        program.push_str(&JsValue::Number(*duration).js_literal());
+        program.push_str(", ");
+        program.push_str(&JsValue::String(transition.clone()).js_literal());
+        program.push_str(", ");
+        program.push_str(&JsValue::Number(*trans_duration).js_literal());
+        program.push(']');
+    }
+    program.push_str("] };\nvar __initial_dirty = ");
     program.push_str(if event.document.dirty {
         "true"
     } else {
@@ -2176,6 +2201,16 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                             page: entry.get("page").and_then(serde_json::Value::as_u64)? as u32,
                             order: entry.get("order")?.as_str()?.to_string(),
                         }),
+                        "transitions" => Some(PageEdit::Transitions {
+                            start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
+                            end: entry.get("end").and_then(serde_json::Value::as_u64)? as u32,
+                            remove: entry.get("remove").and_then(serde_json::Value::as_bool)?,
+                            duration: entry.get("duration").and_then(serde_json::Value::as_f64)?,
+                            transition: entry.get("transition")?.as_str()?.to_string(),
+                            trans_duration: entry
+                                .get("trans_duration")
+                                .and_then(serde_json::Value::as_f64)?,
+                        }),
                         "flatten" => Some(PageEdit::Flatten {
                             start: entry.get("start").and_then(serde_json::Value::as_u64)? as u32,
                             end: entry.get("end").and_then(serde_json::Value::as_u64)? as u32,
@@ -2735,6 +2770,7 @@ mod tests {
             page_rotations: vec![0, 90],
             page_media_boxes: vec![[0.0, 792.0, 612.0, 0.0]],
             page_crop_boxes: vec![[0.0, 792.0, 600.0, 0.0]],
+            page_transitions: vec![(-1.0, "Replace".to_string(), 0.0)],
         };
         let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))

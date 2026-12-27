@@ -1730,7 +1730,7 @@ var values = [
   typeof doc.getLinks, (function () { try { return doc.getLinks().length; } catch (error) { return "error"; } })(),
   typeof doc.getNthTemplate, doc.getNthTemplate(0),
   typeof doc.getOCGOrder, doc.getOCGOrder().length,
-  typeof doc.getPageTransition, doc.getPageTransition(0),
+  typeof doc.getPageTransition, doc.getPageTransition(0)[0],
   typeof doc.removeDataObject, doc.removeDataObject("d"),
   typeof doc.removeIcon, doc.removeIcon("i"),
   typeof doc.removeLinks, (function () { try { return doc.removeLinks(); } catch (error) { return "error"; } })(),
@@ -1748,7 +1748,7 @@ var values = [
   typeof doc.setPageLabels, doc.setPageLabels(0, ["p"]),
   typeof doc.setPageRotations, doc.setPageRotations(0, 1, 90),
   typeof doc.setPageTabOrder, doc.setPageTabOrder(0),
-  typeof doc.setPageTransitions, doc.setPageTransitions([]),
+  typeof doc.setPageTransitions, doc.setPageTransitions(99, 99, [0, "Replace", 0]),
   typeof doc.spawnPageFromTemplate, doc.spawnPageFromTemplate("t"),
   typeof doc.syncAnnotScan, doc.syncAnnotScan(),
   typeof app.addMenuItem, app.addMenuItem({ cName: "m" }),
@@ -1793,7 +1793,6 @@ event.value = values;
             "exportXFAData",
             "removeDataObject",
             "setDataObjectContents",
-            "setPageTransitions",
             "addMenuItem",
             "addToolButton",
             "execDialog",
@@ -1875,6 +1874,7 @@ event.value = "ok";
             page_rotations: vec![90, 0],
             page_media_boxes: vec![[0.0, 792.0, 612.0, 0.0]],
             page_crop_boxes: vec![[0.0, 792.0, 600.0, 0.0]],
+            page_transitions: vec![(-1.0, "Replace".to_string(), 0.0)],
         };
         let event = FieldEvent::new("a", JsValue::String("x".to_string()))
             .with_document(meta)
@@ -2414,6 +2414,49 @@ event.value = [created, linked, positional, line, ink, bad, visible.contents,
         );
         assert_eq!(creates[4].subtype, "Ink");
         assert_eq!(creates[4].strokes, vec![vec![[1.0, 2.0], [3.0, 4.0]]]);
+    }
+
+    #[test]
+    fn doc_page_transitions_round_trip() {
+        let event = FieldEvent::new("a", JsValue::String("x".to_string())).with_page_count(3);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var initial = doc.getPageTransition(0).join(":");
+var set = doc.setPageTransitions(0, 1, [5, "WipeRight", 2]);
+var page1 = doc.getPageTransition(1).join(":");
+var removed = doc.setPageTransitions(1);
+var page1After = doc.getPageTransition(1).join(":");
+var bad = doc.setPageTransitions(0, 1, [1, "Bogus", 1]);
+event.value = [initial, set, page1, removed, page1After, bad].join(",");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("-1:Replace:0,true,5:WipeRight:2,true,-1:Replace:0,false")
+        );
+        let edit = result.page_edits.first().expect("transition edit");
+        let crate::PageEdit::Transitions {
+            start,
+            end,
+            remove,
+            duration,
+            transition,
+            trans_duration,
+        } = edit
+        else {
+            panic!("expected transition edit");
+        };
+        assert_eq!((*start, *end, *remove), (0, 1, false));
+        assert_eq!(*duration, 5.0);
+        assert_eq!(transition, "WipeRight");
+        assert_eq!(*trans_duration, 2.0);
     }
 
     #[test]
