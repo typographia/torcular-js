@@ -2921,7 +2921,16 @@ var doc = {
   getAnnots3D: function () { return []; },
   getColorConvertAction: function () { return null; },
   getDataObject: function () { return null; },
-  getLinks: function () { return []; },
+  getLinks: function (nPage) {
+    var annotations = doc.getAnnots(nPage);
+    var links = [];
+    for (var index = 0; index < annotations.length; index++) {
+      if (String(annotations[index].subtype).toLowerCase() === "link") {
+        links.push(annotations[index]);
+      }
+    }
+    return links;
+  },
   getNthTemplate: function () { return null; },
   getOCGOrder: function () { return []; },
   getPageTransition: function () { return null; },

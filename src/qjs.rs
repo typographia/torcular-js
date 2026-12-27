@@ -1727,7 +1727,7 @@ var values = [
   typeof doc.getAnnots3D, doc.getAnnots3D(0).length,
   typeof doc.getColorConvertAction, doc.getColorConvertAction(),
   typeof doc.getDataObject, doc.getDataObject("d"),
-  typeof doc.getLinks, doc.getLinks().length,
+  typeof doc.getLinks, (function () { try { return doc.getLinks().length; } catch (error) { return "error"; } })(),
   typeof doc.getNthTemplate, doc.getNthTemplate(0),
   typeof doc.getOCGOrder, doc.getOCGOrder().length,
   typeof doc.getPageTransition, doc.getPageTransition(0),
@@ -2304,6 +2304,8 @@ var missing = "none";
 try { doc.getAnnot(0, "n1"); } catch (error) { missing = /Object no longer exists/.test(String(error.message || error)) ? "err" : "other"; }
 var arity = "none";
 try { doc.getAnnot(0); } catch (error) { arity = /Incorrect number of parameters/.test(String(error.message || error)) ? "arity" : "other"; }
+var pageLinks = doc.getLinks(1);
+var allLinks = doc.getLinks();
 event.value = [
   all.length, first.type, first.rect.join(":"), first.contents, first.author,
   first.hidden, first.print, first.readOnly, first.hasAppearance,
@@ -2314,7 +2316,8 @@ event.value = [
   first.borderWidth, first.borderStyle, first.subject, first.opacity,
   first.fillColor.join(","), first.locked, first.noZoom, first.noRotate,
   first.toggleNoView, first.lockedContents,
-  lookedBefore, renamed.contents, missing, arity
+  lookedBefore, renamed.contents, missing, arity,
+  pageLinks.length, pageLinks[0].uri, allLinks.length
 ].join("|");
 "#;
         let result = crate::run_action(
@@ -2327,7 +2330,7 @@ event.value = [
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7|false|false|false|false|false|Note|Edited|err|arity")
+            Some("2|Highlight|10:20:30:40|Edited|Bob|true|true|false|true|0,0.5,1|solid|2.5|4:2|2|1|1|https://example.invalid|false|Edited|7:0|Bob|n2|2.5|solid|Sub|0.4|0.9,0.8,0.7|false|false|false|false|false|Note|Edited|err|arity|1|https://example.invalid|1")
         );
         let edit = result.annotation_edits.first().expect("annotation edit");
         assert_eq!(edit.page, 0);
