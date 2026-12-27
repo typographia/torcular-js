@@ -1632,6 +1632,7 @@ function __wordIndex(value, method) {
   return index;
 }
 var __ocg_objects = null;
+var __ocg_order_edit = null;
 var __ocg_mutations = [];
 var __annotation_edits = [];
 function __annotationColor(value) {
@@ -1907,6 +1908,49 @@ function __requireOcgs(method) {
     throw new Error(method + " is not supported in this context: OCG data is unavailable");
   }
   return __ocgs;
+}
+function __ocgObjectByName(name) {
+  var objects = __ocgObjects();
+  for (var index = 0; index < objects.length; index++) {
+    if (objects[index].name === name) { return objects[index]; }
+  }
+  return null;
+}
+function __resolveOcgOrderNode(node) {
+  if (Array.isArray(node)) {
+    var out = [];
+    for (var index = 0; index < node.length; index++) {
+      out.push(__resolveOcgOrderNode(node[index]));
+    }
+    return out;
+  }
+  if (node && typeof node === "object") {
+    if (node.ocg !== undefined) {
+      var found = __ocgObjectByName(String(node.ocg));
+      return found === null ? String(node.ocg) : found;
+    }
+    if (node.label !== undefined) { return String(node.label); }
+  }
+  return node;
+}
+function __serializeOcgOrderNode(node) {
+  if (Array.isArray(node)) {
+    var out = [];
+    for (var index = 0; index < node.length; index++) {
+      var item = __serializeOcgOrderNode(node[index]);
+      if (item === null) { return null; }
+      out.push(item);
+    }
+    return out;
+  }
+  if (typeof node === "string") { return { label: node }; }
+  if (node && typeof node === "object" && typeof node.name === "string") {
+    var data = __requireOcgs("doc.setOCGOrder");
+    for (var index = 0; index < data.length; index++) {
+      if (data[index].name === node.name) { return { ocg: node.name }; }
+    }
+  }
+  return null;
 }
 function __ocgObjects() {
   var data = __requireOcgs("doc.getOCGs");
@@ -3225,7 +3269,15 @@ var doc = {
     return links;
   },
   getNthTemplate: function () { return null; },
-  getOCGOrder: function () { return []; },
+  getOCGOrder: function () {
+    var data = __requireOcgs("doc.getOCGOrder");
+    if (data.length === 0) { return null; }
+    var order = __ocg_order_edit !== null ? __ocg_order_edit : __ocg_order;
+    if (order === null || order === undefined) {
+      return __ocgObjects().slice();
+    }
+    return __resolveOcgOrderNode(order);
+  },
   getPageTransition: function (nPage) {
     var page = nPage === undefined || nPage === null ? 0 : Math.floor(Number(nPage));
     if (!isFinite(page) || page < 0) { return null; }
@@ -3319,7 +3371,14 @@ var doc = {
     __recordEffect("setDataObjectContents", cName === undefined ? null : String(cName), null);
     return false;
   },
-  setOCGOrder: function () { __recordEffect("setOCGOrder", null, null); return false; },
+  setOCGOrder: function (oOrderArray) {
+    __requireOcgs("doc.setOCGOrder");
+    if (!Array.isArray(oOrderArray)) { return false; }
+    var serialized = __serializeOcgOrderNode(oOrderArray);
+    if (serialized === null) { return false; }
+    __ocg_order_edit = serialized;
+    return true;
+  },
   setPageAction: function (nPage, cTrigger, cScript) {
     if (nPage && typeof nPage === "object") {
       var params = nPage;
@@ -4420,7 +4479,8 @@ function __torcular_envelope() {
     page_edits: __page_edits,
     annotation_edits: __annotation_edits,
     document_actions: __document_actions,
-    document_scripts: __document_scripts
+    document_scripts: __document_scripts,
+    ocg_order: __ocg_order_edit
   });
 }
 "##;

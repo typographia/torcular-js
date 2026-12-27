@@ -364,6 +364,7 @@ pub struct FieldEvent {
     /// Optional-content-group context for `doc.getOCGs` / `doc.getOCGByName`;
     /// `None` makes those methods fail explicitly.
     pub ocgs: Option<Vec<OcgInfo>>,
+    pub ocg_order: Option<Vec<OcgOrderNode>>,
     /// Annotation context for `doc.getAnnots`; `None` makes that method fail.
     pub annotations: Option<Vec<AnnotInfo>>,
 }
@@ -390,6 +391,7 @@ impl FieldEvent {
             document: DocumentMeta::default(),
             pages: None,
             ocgs: None,
+            ocg_order: None,
             annotations: None,
         }
     }
@@ -492,6 +494,11 @@ impl FieldEvent {
         self
     }
 
+    pub fn with_ocg_order(mut self, order: Vec<OcgOrderNode>) -> Self {
+        self.ocg_order = Some(order);
+        self
+    }
+
     pub fn with_annotations(mut self, annotations: Vec<AnnotInfo>) -> Self {
         self.annotations = Some(annotations);
         self
@@ -554,6 +561,14 @@ pub struct SignatureInfo {
     pub contact_info: Option<String>,
     pub byte_range: Vec<i64>,
     pub contents_len: usize,
+}
+
+/// One entry in the Acrobat OCG display-order array.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OcgOrderNode {
+    Object(String),
+    Label(String),
+    Group(Vec<OcgOrderNode>),
 }
 
 /// One optional-content group visible through `doc.getOCGs`.
@@ -1071,6 +1086,8 @@ pub struct ActionResult {
     pub document_actions: Vec<DocumentActionEdit>,
     /// Document-level `/Names /JavaScript` script edits.
     pub document_scripts: Vec<DocumentScriptEdit>,
+    /// OCG display-order update requested through `doc.setOCGOrder`.
+    pub ocg_order: Option<Vec<OcgOrderNode>>,
 }
 
 impl ActionResult {
@@ -1668,6 +1685,11 @@ fn action_program_inner(
         Some(ocgs) => program.push_str(&js_ocgs_literal(ocgs)),
         None => program.push_str("null"),
     }
+    program.push_str(";\nvar __ocg_order = ");
+    match &event.ocg_order {
+        Some(order) => program.push_str(&js_ocg_order_literal(order)),
+        None => program.push_str("null"),
+    }
     program.push_str(";\nvar __annotations = ");
     match &event.annotations {
         Some(annotations) => program.push_str(&js_annotations_literal(annotations)),
@@ -2038,6 +2060,30 @@ pub fn run_open_action(
     )
 }
 
+fn js_ocg_order_literal(order: &[OcgOrderNode]) -> String {
+    let mut out = String::from("[");
+    for (index, node) in order.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        match node {
+            OcgOrderNode::Object(name) => {
+                out.push_str("{ ocg: ");
+                out.push_str(&JsValue::String(name.clone()).js_literal());
+                out.push_str(" }");
+            }
+            OcgOrderNode::Label(label) => {
+                out.push_str("{ label: ");
+                out.push_str(&JsValue::String(label.clone()).js_literal());
+                out.push_str(" }");
+            }
+            OcgOrderNode::Group(children) => out.push_str(&js_ocg_order_literal(children)),
+        }
+    }
+    out.push(']');
+    out
+}
+
 fn json_field_value(value: &serde_json::Value) -> Option<JsValue> {
     match value {
         serde_json::Value::Null => Some(JsValue::Null),
@@ -2046,6 +2092,25 @@ fn json_field_value(value: &serde_json::Value) -> Option<JsValue> {
         serde_json::Value::String(text) => Some(JsValue::String(text.clone())),
         _ => None,
     }
+}
+
+fn parse_ocg_order_nodes(items: &[serde_json::Value]) -> Vec<OcgOrderNode> {
+    items
+        .iter()
+        .filter_map(|item| {
+            if let Some(array) = item.as_array() {
+                return Some(OcgOrderNode::Group(parse_ocg_order_nodes(array)));
+            }
+            let entry = item.as_object()?;
+            if let Some(name) = entry.get("ocg").and_then(serde_json::Value::as_str) {
+                return Some(OcgOrderNode::Object(name.to_string()));
+            }
+            entry
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .map(|label| OcgOrderNode::Label(label.to_string()))
+        })
+        .collect()
 }
 
 fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError> {
@@ -2139,6 +2204,10 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
                 .collect()
         })
         .unwrap_or_default();
+    let ocg_order = object
+        .get("ocg_order")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| parse_ocg_order_nodes(items));
     let document_actions = object
         .get("document_actions")
         .and_then(serde_json::Value::as_array)
@@ -2308,6 +2377,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             annotation_edits,
             document_actions,
             document_scripts,
+            ocg_order,
         });
     }
     if kind.produces_value() {
@@ -2326,6 +2396,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             annotation_edits,
             document_actions,
             document_scripts,
+            ocg_order,
         });
     }
     if kind.is_document_or_page() {
@@ -2344,6 +2415,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             annotation_edits,
             document_actions,
             document_scripts,
+            ocg_order,
         });
     }
     Ok(ActionResult {
@@ -2361,6 +2433,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         annotation_edits,
         document_actions,
         document_scripts,
+        ocg_order,
     })
 }
 
@@ -2387,6 +2460,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             annotation_edits: Vec::new(),
             document_actions: Vec::new(),
             document_scripts: Vec::new(),
+            ocg_order: None,
         });
     }
     if kind.produces_value() {
@@ -2408,6 +2482,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             annotation_edits: Vec::new(),
             document_actions: Vec::new(),
             document_scripts: Vec::new(),
+            ocg_order: None,
         })
     } else {
         Ok(ActionResult {
@@ -2425,6 +2500,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             annotation_edits: Vec::new(),
             document_actions: Vec::new(),
             document_scripts: Vec::new(),
+            ocg_order: None,
         })
     }
 }

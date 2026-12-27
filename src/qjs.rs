@@ -1727,7 +1727,7 @@ var values = [
   typeof doc.getDataObject, doc.getDataObject("d"),
   typeof doc.getLinks, (function () { try { return doc.getLinks().length; } catch (error) { return "error"; } })(),
   typeof doc.getNthTemplate, doc.getNthTemplate(0),
-  typeof doc.getOCGOrder, doc.getOCGOrder().length,
+  typeof doc.getOCGOrder, (function () { try { return doc.getOCGOrder().length; } catch (error) { return "error"; } })(),
   typeof doc.getPageTransition, doc.getPageTransition(0)[0],
   typeof doc.removeDataObject, doc.removeDataObject("d"),
   typeof doc.removeIcon, doc.removeIcon("i"),
@@ -1741,7 +1741,7 @@ var values = [
   typeof doc.selectPageNthWord, doc.selectPageNthWord(0, 0, true),
   typeof doc.setAction, doc.setAction("Mouse Up", "x"),
   typeof doc.setDataObjectContents, doc.setDataObjectContents("d", "abc"),
-  typeof doc.setOCGOrder, doc.setOCGOrder([]),
+  typeof doc.setOCGOrder, (function () { try { return doc.setOCGOrder([]); } catch (error) { return "error"; } })(),
   typeof doc.setPageAction, doc.setPageAction(0, "Open", "x"),
   typeof doc.setPageLabels, doc.setPageLabels(0, ["p"]),
   typeof doc.setPageRotations, doc.setPageRotations(0, 1, 90),
@@ -2674,6 +2674,68 @@ event.value = [array, numeric, badStyle, doc.getPageLabel(0), doc.getPageLabel(1
             unreachable!()
         };
         assert_eq!(labels.as_slice(), ["i", "A-1", "A-2"]);
+    }
+
+    #[test]
+    fn doc_get_and_set_ocg_order_resolve_objects_labels_and_groups() {
+        use crate::{OcgInfo, OcgOrderNode};
+        let event = FieldEvent::new("out", JsValue::Null)
+            .with_ocgs(vec![
+                OcgInfo {
+                    name: "Layer A".to_string(),
+                    state: true,
+                },
+                OcgInfo {
+                    name: "Layer B".to_string(),
+                    state: false,
+                },
+                OcgInfo {
+                    name: "Layer C".to_string(),
+                    state: true,
+                },
+            ])
+            .with_ocg_order(vec![
+                OcgOrderNode::Group(vec![
+                    OcgOrderNode::Object("Layer B".to_string()),
+                    OcgOrderNode::Label("Folder".to_string()),
+                ]),
+                OcgOrderNode::Object("Layer A".to_string()),
+                OcgOrderNode::Object("Layer C".to_string()),
+            ]);
+        let script = r#"
+var order = doc.getOCGOrder();
+var before = [order.length, order[0].length, order[0][0].name, order[0][1], order[1].name, order[2].name].join(",");
+var accepted = doc.setOCGOrder([order[2], [order[1], "Section"], order[0][0]]);
+var after = doc.getOCGOrder();
+var value = [
+  before, accepted, after.length, after[0].name, after[1].length,
+  after[1][0].name, after[1][1], after[2].name
+].join("|");
+event.value = value;
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("3,2,Layer B,Folder,Layer A,Layer C|true|3|Layer C|2|Layer A|Section|Layer B")
+        );
+        assert_eq!(
+            result.ocg_order,
+            Some(vec![
+                OcgOrderNode::Object("Layer C".to_string()),
+                OcgOrderNode::Group(vec![
+                    OcgOrderNode::Object("Layer A".to_string()),
+                    OcgOrderNode::Label("Section".to_string()),
+                ]),
+                OcgOrderNode::Object("Layer B".to_string()),
+            ])
+        );
     }
 
     #[test]
