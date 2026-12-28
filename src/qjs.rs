@@ -1589,7 +1589,6 @@ event.value = [saved, imported, exported, contents === null].join(",");
                 ("insertPages", Some("/tmp/insert.pdf")),
                 ("replacePages", Some("/tmp/replace.pdf")),
                 ("importDataObject", Some("/tmp/data.bin")),
-                ("getIcon", Some("icon1")),
                 ("getSound", Some("sound1")),
                 ("importSound", Some("/tmp/sound.wav")),
                 ("getTemplate", None),
@@ -2019,6 +2018,7 @@ event.value = "ok";
             page_media_boxes: vec![[0.0, 792.0, 612.0, 0.0]],
             page_crop_boxes: vec![[0.0, 792.0, 600.0, 0.0]],
             page_transitions: vec![(-1.0, "Replace".to_string(), 0.0)],
+            icons: Vec::new(),
         };
         let event = FieldEvent::new("a", JsValue::String("x".to_string()))
             .with_document(meta)
@@ -3198,4 +3198,127 @@ event.value = before + "|" + after;
         assert!(!result.accepted);
         assert!(!result.alerts.is_empty());
     }
+    #[test]
+    fn doc_named_icons_import_alias_remove_and_host_files() {
+        use crate::{HostFile, IconInfo};
+        let event = FieldEvent::new("a", JsValue::String("x".to_string()))
+            .with_document(crate::DocumentMeta {
+                icons: vec![IconInfo {
+                    name: "preset".to_string(),
+                    format: "png".to_string(),
+                    width: Some(2),
+                    height: Some(3),
+                    data: None,
+                }],
+                ..Default::default()
+            })
+            .with_host_files(vec![HostFile::new(
+                "/icons/logo.png",
+                b"\x89PNG\r\n\x1a\n".to_vec(),
+            )
+            .with_format("png")]);
+        let fields = [crate::FieldEntry::new("a", JsValue::String("x".to_string()))];
+        let script = r#"
+var before = doc.icons ? doc.icons.map(function (i) { return i.name; }).join(",") : "none";
+var preset = doc.getIcon("preset");
+var code = doc.importIcon("logo", "/icons/logo.png");
+var imported = doc.getIcon("logo");
+var aliasOk = doc.addIcon("logo2", imported);
+var fromPathOk = doc.addIcon("logo3", "/icons/logo.png");
+var inlineOk = doc.addIcon("inline", { format: "png", data: "data:image/png;base64,iVBORw0KGgo=" });
+var presetAliasOk = doc.addIcon("preset2", doc.getIcon("preset"));
+var missing = doc.importIcon("missing", "/icons/missing.png");
+var badPage = doc.importIcon("logo", "/icons/logo.png", 1);
+var removed = doc.removeIcon("logo2");
+var missingRemove = doc.removeIcon("nope");
+var names = [];
+var list = doc.icons || [];
+for (var index = 0; index < list.length; index++) {
+  names.push(list[index].name + ":" + list[index].format + ":" + (list[index].data ? "data" : "none"));
+}
+event.value = [
+  before, preset ? preset.name + ":" + preset.width + "x" + preset.height : "none",
+  code, imported ? imported.name : "none", aliasOk, fromPathOk, inlineOk, presetAliasOk,
+  missing, badPage, removed, missingRemove, names.sort().join(",")
+].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("preset|preset:2x3|0|logo|true|true|true|true|-1|-2|true|false|inline:png:data,logo3:png:data,logo:png:data,preset2:png:none,preset:png:none")
+        );
+        assert_eq!(result.icon_edits.len(), 6);
+        assert_eq!(result.icon_edits[0].name, "logo");
+        let artwork = result.icon_edits[0].artwork.as_ref().expect("import artwork");
+        assert_eq!(artwork.bytes, b"\x89PNG\r\n\x1a\n");
+        assert_eq!(artwork.format, "png");
+        assert_eq!(result.icon_edits[1].name, "logo2");
+        assert_eq!(
+            result.icon_edits[1].artwork.as_ref().unwrap().bytes,
+            b"\x89PNG\r\n\x1a\n"
+        );
+        assert!(result.icon_edits[2].artwork.is_some(), "logo3 resolves host path");
+        assert_eq!(result.icon_edits[2].name, "logo3");
+        assert_eq!(
+            result.icon_edits[3].artwork.as_ref().unwrap().bytes,
+            b"\x89PNG\r\n\x1a\n"
+        );
+        assert_eq!(result.icon_edits[3].name, "inline");
+        assert_eq!(result.icon_edits[4].name, "preset2");
+        assert_eq!(result.icon_edits[4].source_icon.as_deref(), Some("preset"));
+        assert!(result.icon_edits[4].artwork.is_none());
+        assert_eq!(result.icon_edits[5].name, "logo2");
+        assert!(result.icon_edits[5].remove);
+        assert!(result.effects.iter().any(|effect| {
+            effect.kind == "importIcon"
+                && effect.target.as_deref() == Some("/icons/missing.png")
+                && effect.detail.as_deref() == Some("unregistered")
+        }));
+    }
+
+    #[test]
+    fn doc_named_icon_context_preloads_and_add_icon_accepts_button_artwork() {
+        let event = FieldEvent::new("btn", JsValue::String("x".to_string()));
+        let fields = [crate::FieldEntry::new("btn", JsValue::String("x".to_string()))];
+        let script = r#"
+var b = getField("btn");
+b.buttonSetIcon({ format: "png", data: "data:image/png;base64,iVBORw0KGgo=" }, 0);
+var added = doc.addIcon("fromButton", b.buttonGetIcon(0));
+var copy = doc.addIcon("copy", doc.getIcon("fromButton"));
+var renamed = doc.addIcon("renamed", doc.getIcon("copy"));
+doc.removeIcon("copy");
+var names = [];
+var list = doc.icons || [];
+for (var index = 0; index < list.length; index++) { names.push(list[index].name); }
+event.value = [added, copy, renamed, names.sort().join(",")].join("|");
+"#;
+        let result = crate::run_action(
+            &mut QjsProvider::new().unwrap(),
+            ActionKind::Calculate,
+            &event,
+            script,
+            &fields,
+        )
+        .unwrap();
+        assert_eq!(
+            result.value_string().as_deref(),
+            Some("true|true|true|fromButton,renamed")
+        );
+        assert_eq!(result.icon_edits.len(), 4);
+        assert!(result.icon_edits[0].artwork.is_some());
+        assert_eq!(result.icon_edits[1].name, "copy");
+        assert!(result.icon_edits[1].artwork.is_some());
+        assert_eq!(result.icon_edits[2].name, "renamed");
+        assert!(result.icon_edits[2].artwork.is_some());
+        assert_eq!(result.icon_edits[3].name, "copy");
+        assert!(result.icon_edits[3].remove);
+    }
+
 }

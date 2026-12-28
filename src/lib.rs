@@ -225,6 +225,20 @@ pub struct DocumentMeta {
     pub page_crop_boxes: Vec<[f64; 4]>,
     /// Page display/transition tuples `[duration, transition, effect_duration]`.
     pub page_transitions: Vec<(f64, String, f64)>,
+    /// Document-level named icons from `/Names /TorcularIcons`.
+    pub icons: Vec<IconInfo>,
+}
+
+/// One document-level named icon exposed through `doc.icons` / `doc.getIcon`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IconInfo {
+    pub name: String,
+    /// Normalized source format (`png`, `jpeg`, …) when known.
+    pub format: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Base64 data URI when the bytes are available in the current session.
+    pub data: Option<String>,
 }
 
 /// Which `/AA` entry (or XFA script) is being run.
@@ -1185,6 +1199,9 @@ pub struct ActionResult {
     pub watermarks: Vec<TextWatermarkEdit>,
     /// Image watermarks requested through `doc.addWatermarkFromFile`.
     pub image_watermarks: Vec<ImageWatermarkEdit>,
+    /// Document-level named-icon edits from `doc.importIcon`/`addIcon`/
+    /// `removeIcon`.
+    pub icon_edits: Vec<DocumentIconEdit>,
 }
 
 impl ActionResult {
@@ -1766,7 +1783,10 @@ fn action_program_inner(
         program.push_str(&JsValue::Number(*trans_duration).js_literal());
         program.push(']');
     }
-    program.push_str("] };\nvar __initial_dirty = ");
+    program.push_str("]");
+    program.push_str(", icons: ");
+    program.push_str(&js_icons_literal(&event.document.icons));
+    program.push_str(" };\nvar __initial_dirty = ");
     program.push_str(if event.document.dirty {
         "true"
     } else {
@@ -2129,6 +2149,28 @@ fn host_file_data_uri(file: &HostFile) -> String {
     out.push_str(mime);
     out.push_str(";base64,");
     out.push_str(&encode_base64(&file.bytes));
+    out
+}
+
+fn js_icons_literal(icons: &[IconInfo]) -> String {
+    let mut out = String::from("[");
+    for (index, icon) in icons.iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str("{ name: ");
+        out.push_str(&JsValue::String(icon.name.clone()).js_literal());
+        out.push_str(", format: ");
+        out.push_str(&JsValue::String(icon.format.clone()).js_literal());
+        out.push_str(", width: ");
+        out.push_str(&js_optional_number(icon.width.map(f64::from)));
+        out.push_str(", height: ");
+        out.push_str(&js_optional_number(icon.height.map(f64::from)));
+        out.push_str(", data: ");
+        out.push_str(&js_optional_string(icon.data.as_deref()));
+        out.push_str(" }");
+    }
+    out.push(']');
     out
 }
 
@@ -2519,6 +2561,16 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         .and_then(serde_json::Value::as_array)
         .map(|items| items.iter().filter_map(parse_image_watermark).collect())
         .unwrap_or_default();
+    let icon_edits = object
+        .get("icon_edits")
+        .and_then(serde_json::Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(mutations::parse_icon_edit)
+                .collect()
+        })
+        .unwrap_or_default();
     if kind == ActionKind::Validate {
         return Ok(ActionResult {
             value,
@@ -2538,6 +2590,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_order,
             watermarks,
             image_watermarks,
+            icon_edits,
         });
     }
     if kind.produces_value() {
@@ -2559,6 +2612,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_order,
             watermarks,
             image_watermarks,
+            icon_edits,
         });
     }
     if kind.is_document_or_page() {
@@ -2580,6 +2634,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
             ocg_order,
             watermarks,
             image_watermarks,
+            icon_edits,
         });
     }
     Ok(ActionResult {
@@ -2600,6 +2655,7 @@ fn parse_envelope(kind: ActionKind, json: &str) -> Result<ActionResult, JsError>
         ocg_order,
         watermarks,
         image_watermarks,
+        icon_edits,
     })
 }
 
@@ -2728,6 +2784,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_order: None,
             watermarks: Vec::new(),
             image_watermarks: Vec::new(),
+            icon_edits: Vec::new(),
         });
     }
     if kind.produces_value() {
@@ -2752,6 +2809,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_order: None,
             watermarks: Vec::new(),
             image_watermarks: Vec::new(),
+            icon_edits: Vec::new(),
         })
     } else {
         Ok(ActionResult {
@@ -2772,6 +2830,7 @@ fn parse_action_result(kind: ActionKind, value: JsValue) -> Result<ActionResult,
             ocg_order: None,
             watermarks: Vec::new(),
             image_watermarks: Vec::new(),
+            icon_edits: Vec::new(),
         })
     }
 }
@@ -3193,6 +3252,7 @@ mod tests {
             page_media_boxes: vec![[0.0, 792.0, 612.0, 0.0]],
             page_crop_boxes: vec![[0.0, 792.0, 600.0, 0.0]],
             page_transitions: vec![(-1.0, "Replace".to_string(), 0.0)],
+            icons: Vec::new(),
         };
         let event = FieldEvent::new("note", JsValue::String("x".to_string())).with_document(meta);
         let fields = [FieldEntry::new("note", JsValue::String("x".to_string()))

@@ -15,6 +15,28 @@ var __document_actions = [];
 var __document_scripts = [];
 var __watermarks = [];
 var __image_watermarks = [];
+var __icon_edits = [];
+var __doc_icons = [];
+if (typeof __doc_meta !== "undefined" && __doc_meta && Array.isArray(__doc_meta.icons)) {
+  for (var __initIconIndex = 0; __initIconIndex < __doc_meta.icons.length; __initIconIndex++) {
+    var __initIcon = __doc_meta.icons[__initIconIndex];
+    if (!__initIcon || typeof __initIcon.name !== "string" || __initIcon.name.length === 0) { continue; }
+    var __initIconEntry = {
+      name: __initIcon.name,
+      format: typeof __initIcon.format === "string" ? __initIcon.format : ""
+    };
+    if (typeof __initIcon.width === "number" && isFinite(__initIcon.width) && __initIcon.width > 0) {
+      __initIconEntry.width = Math.floor(__initIcon.width);
+    }
+    if (typeof __initIcon.height === "number" && isFinite(__initIcon.height) && __initIcon.height > 0) {
+      __initIconEntry.height = Math.floor(__initIcon.height);
+    }
+    if (typeof __initIcon.data === "string" && __initIcon.data.length > 0) {
+      __initIconEntry.data = __initIcon.data;
+    }
+    __doc_icons.push(__initIconEntry);
+  }
+}
 var __page_label_defs = [];
 var __mutations = Object.create(null);
 var __event_rich_value = [];
@@ -193,6 +215,129 @@ function __parseIconArtwork(oIcon) {
   }
   if (typeof oIcon.name === "string" && oIcon.name.length > 0) { artwork.name = oIcon.name; }
   return artwork;
+}
+function __iconIndexByName(name) {
+  for (var index = 0; index < __doc_icons.length; index++) {
+    if (__doc_icons[index].name === name) { return index; }
+  }
+  return -1;
+}
+function __iconPublic(entry) {
+  var result = { name: entry.name, format: typeof entry.format === "string" ? entry.format : "" };
+  if (typeof entry.width === "number" && entry.width > 0) { result.width = entry.width; }
+  if (typeof entry.height === "number" && entry.height > 0) { result.height = entry.height; }
+  if (typeof entry.data === "string" && entry.data.length > 0) {
+    result.data = entry.data;
+  } else if (Array.isArray(entry.bytes)) {
+    result.bytes = entry.bytes.slice();
+  }
+  return result;
+}
+function __iconHasBytes(artwork) {
+  if (!artwork || typeof artwork !== "object") { return false; }
+  if (typeof artwork.bytes_base64 === "string") { return artwork.bytes_base64.length > 0; }
+  if (Array.isArray(artwork.bytes)) { return artwork.bytes.length > 0; }
+  return false;
+}
+function __iconCloneArtwork(artwork) {
+  if (!artwork || typeof artwork !== "object") { return null; }
+  var copy = {};
+  if (typeof artwork.bytes_base64 === "string") { copy.bytes_base64 = artwork.bytes_base64; }
+  if (Array.isArray(artwork.bytes)) { copy.bytes = artwork.bytes.slice(); }
+  if (typeof artwork.format === "string") { copy.format = artwork.format; }
+  if (typeof artwork.width === "number") { copy.width = artwork.width; }
+  if (typeof artwork.height === "number") { copy.height = artwork.height; }
+  if (typeof artwork.name === "string") { copy.name = artwork.name; }
+  return copy;
+}
+function __iconHostUri(path) {
+  if (typeof path !== "string" || path.length === 0) { return null; }
+  if (typeof __host_files !== "undefined" && __host_files && __host_files[path] !== undefined) {
+    return __host_files[path];
+  }
+  return null;
+}
+function __iconFormatSupported(artwork) {
+  if (!__iconHasBytes(artwork)) { return false; }
+  var format = typeof artwork.format === "string" ? artwork.format.toLowerCase() : "";
+  if (format.indexOf("image/") === 0) { format = format.slice(6); }
+  if (format === "jpg" || format === "pjpeg") { format = "jpeg"; }
+  if (format === "" || format === "png" || format === "jpeg" ||
+      format === "raw-rgb" || format === "rgb" ||
+      format === "raw-rgba" || format === "rgba" ||
+      format === "raw-gray" || format === "gray" || format === "grey" || format === "grayscale" ||
+      format === "raw-gray-alpha" || format === "gray-alpha" || format === "grey-alpha") {
+    return true;
+  }
+  if (format === "appearance" || format === "form" || format === "form-xobject" || format === "content") {
+    return typeof artwork.width === "number" && artwork.width > 0 &&
+      typeof artwork.height === "number" && artwork.height > 0;
+  }
+  return false;
+}
+function __iconValueSource(value) {
+  if (value === null || value === undefined) { return null; }
+  if (typeof value === "string") {
+    var hostUri = __iconHostUri(value);
+    if (hostUri !== null) {
+      var hostArtwork = __parseIconArtwork(hostUri);
+      if (__iconHasBytes(hostArtwork)) { return { artwork: hostArtwork }; }
+    }
+    var directArtwork = __parseIconArtwork(value);
+    if (__iconHasBytes(directArtwork)) { return { artwork: directArtwork }; }
+    if (value.length > 0 && __iconIndexByName(value) >= 0) {
+      return { source_icon: value };
+    }
+    return null;
+  }
+  if (typeof value !== "object") { return null; }
+  var pathCandidate = value.cDIPath || value.cPath || value.path;
+  if (typeof pathCandidate === "string") {
+    var pathUri = __iconHostUri(pathCandidate);
+    if (pathUri !== null) {
+      var pathArtwork = __parseIconArtwork(pathUri);
+      if (__iconHasBytes(pathArtwork)) { return { artwork: pathArtwork }; }
+    }
+  }
+  var artwork = __parseIconArtwork(value);
+  if (__iconHasBytes(artwork)) { return { artwork: artwork }; }
+  if (typeof value.name === "string" && value.name.length > 0 && __iconIndexByName(value.name) >= 0) {
+    return { source_icon: value.name };
+  }
+  return null;
+}
+function __iconEntryFromArtwork(name, artwork) {
+  var entry = { name: name, format: typeof artwork.format === "string" ? artwork.format : "" };
+  if (typeof artwork.width === "number" && isFinite(artwork.width) && artwork.width > 0) {
+    entry.width = Math.floor(artwork.width);
+  }
+  if (typeof artwork.height === "number" && isFinite(artwork.height) && artwork.height > 0) {
+    entry.height = Math.floor(artwork.height);
+  }
+  if (typeof artwork.bytes_base64 === "string" && artwork.bytes_base64.length > 0) {
+    var format = entry.format.toLowerCase();
+    if (format === "jpg" || format === "pjpeg") { format = "jpeg"; }
+    var mime = format === "png" ? "image/png" : (format === "jpeg" ? "image/jpeg" : "");
+    entry.data = "data:" + mime + ";base64," + artwork.bytes_base64;
+  } else if (Array.isArray(artwork.bytes)) {
+    entry.bytes = artwork.bytes.slice();
+  }
+  return entry;
+}
+function __iconUpsert(entry) {
+  var index = __iconIndexByName(entry.name);
+  if (index >= 0) { __doc_icons[index] = entry; } else { __doc_icons.push(entry); }
+}
+function __pushIconEdit(name, remove, artwork, sourceIcon) {
+  var edit = { name: name, remove: !!remove };
+  if (artwork !== null && artwork !== undefined) {
+    var copy = __iconCloneArtwork(artwork);
+    if (copy !== null) { edit.artwork = copy; }
+  }
+  if (sourceIcon !== null && sourceIcon !== undefined) {
+    edit.source_icon = String(sourceIcon);
+  }
+  __icon_edits.push(edit);
 }
 function __clearFaceEntry(name, key, face) {
   var mutation = __fieldMutation(name);
@@ -3125,13 +3270,43 @@ var doc = {
     });
     return true;
   },
-  importIcon: function (oIcon, cPath) {
-    __recordEffect("importIcon", cPath === undefined ? null : cPath, null);
-    return false;
+  importIcon: function (cName, cDIPath, nPage) {
+    var name = typeof cName === "string" ? cName : "";
+    if (name.length === 0) {
+      __recordEffect("importIcon", cDIPath === undefined ? null : String(cDIPath), "invalid-name");
+      return -1;
+    }
+    if (typeof cDIPath !== "string" || cDIPath.length === 0) {
+      __recordEffect("importIcon", null, "path-required");
+      return -1;
+    }
+    if (nPage !== undefined && nPage !== null) {
+      var page = Number(nPage);
+      if (!isFinite(page) || Math.floor(page) !== page || page < 0) { return -2; }
+      if (page !== 0) { return -2; }
+    }
+    var hostUri = __iconHostUri(cDIPath);
+    if (hostUri === null) {
+      __recordEffect("importIcon", cDIPath, "unregistered");
+      return -1;
+    }
+    var artwork = __parseIconArtwork(hostUri);
+    if (!__iconFormatSupported(artwork)) {
+      __recordEffect("importIcon", cDIPath, "unsupported");
+      return -1;
+    }
+    __iconUpsert(__iconEntryFromArtwork(name, artwork));
+    __pushIconEdit(name, false, artwork, null);
+    return 0;
   },
-  getIcon: function (oIcon) {
-    __recordEffect("getIcon", oIcon && typeof oIcon === "object" ? (oIcon.cName || null) : null, null);
-    return null;
+  getIcon: function (cName) {
+    var name = typeof cName === "string"
+      ? cName
+      : (cName && typeof cName === "object" && typeof cName.cName === "string" ? cName.cName : null);
+    if (name === null || name.length === 0) { return null; }
+    var index = __iconIndexByName(name);
+    if (index < 0) { return null; }
+    return __iconPublic(__doc_icons[index]);
   },
   getSound: function (oIcon) {
     __recordEffect("getSound", oIcon && typeof oIcon === "object" ? (oIcon.cName || null) : null, null);
@@ -3327,9 +3502,24 @@ var doc = {
   },
   calculateNow: function () { __calculate_now = true; },
   addAnnot: function (oParams) { return __pushNewAnnotation(oParams); },
-  addIcon: function (cName) {
-    __recordEffect("addIcon", cName === undefined ? null : String(cName), null);
-    return false;
+  addIcon: function (cName, icon) {
+    var name = typeof cName === "string" ? cName : "";
+    if (name.length === 0) { return false; }
+    var source = __iconValueSource(icon);
+    if (source === null) { return false; }
+    if (source.source_icon !== undefined) {
+      var sourceIndex = __iconIndexByName(source.source_icon);
+      if (sourceIndex < 0) { return false; }
+      var entry = __iconPublic(__doc_icons[sourceIndex]);
+      entry.name = name;
+      __iconUpsert(entry);
+      __pushIconEdit(name, false, null, source.source_icon);
+      return true;
+    }
+    if (!__iconFormatSupported(source.artwork)) { return false; }
+    __iconUpsert(__iconEntryFromArtwork(name, source.artwork));
+    __pushIconEdit(name, false, source.artwork, null);
+    return true;
   },
   addLink: function (oParams, aRect, cURL) {
     if (oParams && typeof oParams === "object") {
@@ -3454,8 +3644,13 @@ var doc = {
     return false;
   },
   removeIcon: function (cName) {
-    __recordEffect("removeIcon", cName === undefined ? null : String(cName), null);
-    return false;
+    var name = typeof cName === "string" ? cName : "";
+    if (name.length === 0) { return false; }
+    var index = __iconIndexByName(name);
+    if (index < 0) { return false; }
+    __doc_icons.splice(index, 1);
+    __pushIconEdit(name, true, null, null);
+    return true;
   },
   removeLinks: function (nPage) {
     if (__annotations === null || __annotations === undefined) {
@@ -3728,6 +3923,18 @@ Object.defineProperty(doc, "calculate", {
   enumerable: true,
   get: function () { return typeof __doc_calculate === "undefined" ? true : __doc_calculate; },
   set: function (value) { __doc_calculate = !!value; }
+});
+Object.defineProperty(doc, "icons", {
+  enumerable: true,
+  get: function () {
+    if (__doc_icons.length === 0) { return null; }
+    var icons = [];
+    for (var index = 0; index < __doc_icons.length; index++) {
+      icons.push(__iconPublic(__doc_icons[index]));
+    }
+    return icons;
+  },
+  set: function () { throw new Error("doc.icons is read-only"); }
 });
 Object.defineProperty(app, "activeDocs", {
   enumerable: true,
@@ -4644,7 +4851,8 @@ function __torcular_envelope() {
     document_scripts: __document_scripts,
     ocg_order: __ocg_order_edit,
     watermarks: __watermarks,
-    image_watermarks: __image_watermarks
+    image_watermarks: __image_watermarks,
+    icon_edits: __icon_edits
   });
 }
 "##;

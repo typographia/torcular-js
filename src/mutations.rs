@@ -62,6 +62,41 @@ impl IconArtwork {
         self.name = Some(name.into());
         self
     }
+
+    /// A base64 `data:` URI for the artwork bytes when present.  Used to
+    /// expose session-local icon bytes back to JavaScript and to preserve
+    /// pending icons across actions before a save.
+    pub fn data_uri(&self) -> Option<String> {
+        if self.bytes.is_empty() {
+            return None;
+        }
+        let format = self.format.trim().to_ascii_lowercase();
+        let mime = match format.as_str() {
+            "png" | "image/png" => "image/png",
+            "jpg" | "jpeg" | "pjpeg" | "image/jpg" | "image/jpeg" | "image/pjpeg" => "image/jpeg",
+            _ => "",
+        };
+        Some(format!(
+            "data:{mime};base64,{}",
+            crate::encode_base64(&self.bytes)
+        ))
+    }
+}
+
+/// One document-level named-icon edit recorded by `doc.importIcon`,
+/// `doc.addIcon` or `doc.removeIcon`.
+///
+/// An edit either supplies artwork bytes (`importIcon`, or `addIcon` with
+/// inline/host bytes) or references an existing named icon to alias/rename
+/// it (`addIcon(cName, doc.getIcon(oldName))`).  `remove` clears the entry.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocumentIconEdit {
+    pub name: String,
+    pub remove: bool,
+    /// New icon artwork bytes when the edit supplies them.
+    pub artwork: Option<IconArtwork>,
+    /// Existing named icon to reference when no new bytes are supplied.
+    pub source_icon: Option<String>,
 }
 
 /// Property changes for one widget control.
@@ -1091,6 +1126,44 @@ pub(crate) fn parse_annotation_edit(value: &serde_json::Value) -> Option<Annotat
         border_style,
         remove,
         create: None,
+    })
+}
+
+pub(crate) fn parse_icon_edit(value: &serde_json::Value) -> Option<DocumentIconEdit> {
+    let object = value.as_object()?;
+    let name = object.get("name")?.as_str()?.to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let remove = object
+        .get("remove")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if remove {
+        return Some(DocumentIconEdit {
+            name,
+            remove: true,
+            artwork: None,
+            source_icon: None,
+        });
+    }
+    let source_icon = object
+        .get("source_icon")
+        .and_then(serde_json::Value::as_str)
+        .filter(|source| !source.is_empty())
+        .map(str::to_string);
+    let artwork = object
+        .get("artwork")
+        .and_then(|value| parse_artwork(value, 0))
+        .filter(|artwork| !artwork.bytes.is_empty());
+    if artwork.is_none() && source_icon.is_none() {
+        return None;
+    }
+    Some(DocumentIconEdit {
+        name,
+        remove: false,
+        artwork,
+        source_icon,
     })
 }
 
