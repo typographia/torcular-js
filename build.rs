@@ -9,7 +9,7 @@ fn main() {
     let source = Path::new(&manifest).join("src/runtime.js");
     println!("cargo:rerun-if-changed={}", source.display());
     let raw = fs::read(&source).expect("read runtime.js");
-    let quality = if env::var("PROFILE").as_deref() == Ok("release") {
+    let quality = if env::var("OPT_LEVEL").as_deref() != Ok("0") {
         11
     } else {
         9
