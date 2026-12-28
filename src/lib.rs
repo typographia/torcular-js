@@ -1820,7 +1820,7 @@ fn action_program_inner(
         program.push_str(&JsValue::String(host_file_data_uri(file)).js_literal());
         program.push_str(";\n");
     }
-    program.push_str(crate::runtime_js::RUNTIME_JS);
+    program.push_str(crate::runtime_js::runtime_js());
 
     // `event` mirrors the pdf.js/ Acrobat field event.  Calculate starts with
     // a null value so "script did not set it" is distinguishable.
