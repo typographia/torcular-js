@@ -1167,7 +1167,9 @@ pub(crate) fn parse_icon_edit(value: &serde_json::Value) -> Option<DocumentIconE
     })
 }
 
-pub(crate) fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation> {
+/// Parses one JSON field mutation record (`{name, add_field, flags, ...}`).
+/// Shared by the QuickJS action envelope and host-facing form edit specs.
+pub fn parse_mutation(value: &serde_json::Value) -> Option<FieldMutation> {
     let object = value.as_object()?;
     let name = object.get("name")?.as_str()?.to_string();
     let mut mutation = FieldMutation::new(name);
