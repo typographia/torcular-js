@@ -1112,6 +1112,7 @@ pub struct TextWatermarkEdit {
     pub on_top: bool,
     pub on_screen: bool,
     pub on_print: bool,
+    pub fixed_print: bool,
     pub rotation: f64,
     pub opacity: f32,
     pub scale: f64,
@@ -1133,6 +1134,7 @@ pub struct ImageWatermarkEdit {
     pub on_top: bool,
     pub on_screen: bool,
     pub on_print: bool,
+    pub fixed_print: bool,
     pub source_page: u32,
     pub rotation: f64,
     pub opacity: f32,
@@ -2627,6 +2629,10 @@ fn parse_image_watermark(value: &serde_json::Value) -> Option<ImageWatermarkEdit
         on_top: entry.get("on_top")?.as_bool()?,
         on_screen: entry.get("on_screen")?.as_bool()?,
         on_print: entry.get("on_print")?.as_bool()?,
+        fixed_print: entry
+            .get("fixed_print")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
         source_page: entry
             .get("source_page")
             .and_then(serde_json::Value::as_u64)
@@ -2680,6 +2686,10 @@ fn parse_text_watermark(value: &serde_json::Value) -> Option<TextWatermarkEdit> 
         on_top: entry.get("on_top")?.as_bool()?,
         on_screen: entry.get("on_screen")?.as_bool()?,
         on_print: entry.get("on_print")?.as_bool()?,
+        fixed_print: entry
+            .get("fixed_print")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
         rotation,
         opacity: opacity as f32,
         scale,

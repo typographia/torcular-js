@@ -1629,10 +1629,14 @@ var hidden = doc.addWatermarkFromFile({
   cDIPath: "/icons/logo.png", bOnScreen: false, bOnPrint: false
 });
 var pdf = doc.addWatermarkFromFile({ cDIPath: "/docs/mark.pdf", nSourcePage: 1 });
+var fixed = doc.addWatermarkFromFile({
+  cDIPath: "/icons/logo.png", bFixedPrint: true, bOnTop: false,
+  bOnScreen: false, bOnPrint: true, nStart: 0, nEnd: 0
+});
 var badImagePage = doc.addWatermarkFromFile({ cDIPath: "/icons/logo.png", nSourcePage: 1 });
 var badPdfPage = doc.addWatermarkFromFile({ cDIPath: "/docs/mark.pdf", nSourcePage: -1 });
 var missing = doc.addWatermarkFromFile("/tmp/missing.pdf");
-event.value = [first, second, hidden, pdf, badImagePage, badPdfPage, missing].join(",");
+event.value = [first, second, hidden, pdf, fixed, badImagePage, badPdfPage, missing].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1644,11 +1648,12 @@ event.value = [first, second, hidden, pdf, badImagePage, badPdfPage, missing].jo
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,true,true,false,false,false")
+            Some("true,true,true,true,true,false,false,false")
         );
-        assert_eq!(result.image_watermarks.len(), 4);
+        assert_eq!(result.image_watermarks.len(), 5);
         assert_eq!(result.image_watermarks[0].path, "/icons/logo.png");
         assert!(result.image_watermarks[0].on_top);
+        assert!(!result.image_watermarks[0].fixed_print);
         assert_eq!(result.image_watermarks[1].start, Some(1));
         assert_eq!(result.image_watermarks[1].rotation, 90.0);
         assert_eq!(result.image_watermarks[1].opacity, 0.5);
@@ -1661,6 +1666,14 @@ event.value = [first, second, hidden, pdf, badImagePage, badPdfPage, missing].jo
         assert_eq!(result.image_watermarks[3].path, "/docs/mark.pdf");
         assert_eq!(result.image_watermarks[3].source_page, 1);
         assert_eq!(result.image_watermarks[0].source_page, 0);
+        let fixed = &result.image_watermarks[4];
+        assert_eq!(fixed.path, "/icons/logo.png");
+        assert!(fixed.fixed_print);
+        assert!(!fixed.on_top);
+        assert!(!fixed.on_screen);
+        assert!(fixed.on_print);
+        assert_eq!(fixed.start, Some(0));
+        assert_eq!(fixed.end, Some(0));
         assert!(result.effects.iter().any(|effect| {
             effect.kind == "addWatermarkFromFile"
                 && effect.target.as_deref() == Some("/tmp/missing.pdf")
@@ -1684,9 +1697,12 @@ var second = doc.addWatermarkFromText({
 });
 var third = doc.addWatermarkFromText("Plain");
 var hidden = doc.addWatermarkFromText({ cText: "ScreenOnly", bOnPrint: false });
-var badFixed = doc.addWatermarkFromText({ cText: "X", bFixedPrint: true });
+var fixed = doc.addWatermarkFromText({
+  cText: "Fixed", bFixedPrint: true, bOnTop: false,
+  bOnScreen: true, bOnPrint: false
+});
 var badRange = doc.addWatermarkFromText({ cText: "X", nStart: 3 });
-event.value = [first, second, third, hidden, badFixed, badRange].join(",");
+event.value = [first, second, third, hidden, fixed, badRange].join(",");
 "#;
         let result = crate::run_action(
             &mut QjsProvider::new().unwrap(),
@@ -1698,10 +1714,11 @@ event.value = [first, second, third, hidden, badFixed, badRange].join(",");
         .unwrap();
         assert_eq!(
             result.value_string().as_deref(),
-            Some("true,true,true,true,false,false")
+            Some("true,true,true,true,true,false")
         );
-        assert_eq!(result.watermarks.len(), 4);
+        assert_eq!(result.watermarks.len(), 5);
         let first = &result.watermarks[0];
+        assert!(!first.fixed_print);
         assert_eq!(first.text, "Draft");
         assert_eq!(first.font_size, 48.0);
         assert_eq!(first.opacity, 0.25);
@@ -1725,6 +1742,12 @@ event.value = [first, second, third, hidden, badFixed, badRange].join(",");
         assert!(hidden.on_screen);
         assert!(!hidden.on_print);
         assert!(first.on_screen && first.on_print);
+        let fixed = &result.watermarks[4];
+        assert_eq!(fixed.text, "Fixed");
+        assert!(fixed.fixed_print);
+        assert!(!fixed.on_top);
+        assert!(fixed.on_screen);
+        assert!(!fixed.on_print);
         assert_eq!(third.font_size, 24.0);
         assert_eq!(third.color, [0.0, 0.0, 0.0]);
         assert!(!result
