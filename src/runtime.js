@@ -3331,12 +3331,16 @@ var doc = {
         if (url === "") { continue; }
         var quads = word.quads;
         if (!Array.isArray(quads) || quads.length === 0) { continue; }
-        var quad = quads[0];
-        if (!Array.isArray(quad) || quad.length < 8) { continue; }
-        var x0 = Math.min(quad[0], quad[2], quad[4], quad[6]);
-        var x1 = Math.max(quad[0], quad[2], quad[4], quad[6]);
-        var y0 = Math.min(quad[1], quad[3], quad[5], quad[7]);
-        var y1 = Math.max(quad[1], quad[3], quad[5], quad[7]);
+        var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (var quadIndex = 0; quadIndex < quads.length; quadIndex++) {
+          var quad = quads[quadIndex];
+          if (!Array.isArray(quad) || quad.length < 8) { continue; }
+          x0 = Math.min(x0, quad[0], quad[2], quad[4], quad[6]);
+          x1 = Math.max(x1, quad[0], quad[2], quad[4], quad[6]);
+          y0 = Math.min(y0, quad[1], quad[3], quad[5], quad[7]);
+          y1 = Math.max(y1, quad[1], quad[3], quad[5], quad[7]);
+        }
+        if (!isFinite(x0) || !isFinite(y0)) { continue; }
         var rect = [x0, y0, x1, y1];
         var duplicate = false;
         if (Array.isArray(__annotations)) {
